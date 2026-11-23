@@ -8,6 +8,7 @@ from haxdex_read_media.resources.wd_tagger import WdTaggerResult
 from hstd_py_qt.file_view.column_model import AbstractColumnItemModel, ColumnSpec
 from hstd_py_qt.file_view.column_sort_filter_proxy import ColumnSortFilterProxyModel
 from hstd_py_qt.file_view.configurable_widget import Configurable
+from hstd_py_qt.file_view.image_content_view_builder import ScaledImagePreview
 from hstd_py_qt.file_view.sci_editor import SciEditor
 from pydantic import BaseModel, Field
 from PyQt6.Qsci import QsciLexerCustom, QsciScintilla
@@ -17,6 +18,7 @@ from PyQt6.QtCore import (
     QLocale,
     QModelIndex,
     QObject,
+    QPersistentModelIndex,
     QRectF,
     QRegularExpression,
     QRunnable,
@@ -33,7 +35,11 @@ from PyQt6.QtGui import (
     QFont,
     QImage,
     QImageReader,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
     QPainter,
+    QShortcut,
     QTextCharFormat,
     QWheelEvent,
 )
@@ -41,17 +47,18 @@ from PyQt6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
     QApplication,
+    QDialog,
     QHeaderView,
     QMainWindow,
+    QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
+    QVBoxLayout,
     QWidget,
 )
 
 from haxdex.gui.common.qt_model_roles import CustomModelRole
-
-CAPTION_BOX_COLOR_PROPERTY = 0x100001
 
 
 class CaptionPreviewRow(BaseModel, extra="forbid"):
@@ -74,6 +81,9 @@ class CaptionPreviewConfig(BaseModel, extra="forbid"):
 
     highlight_patterns: list[HighlightPattern] = Field(default_factory=list)
 
+    # Absolute image paths identify the first-known caption across sessions.
+    caption_history: dict[str, str] = Field(default_factory=dict)
+
     show_wd_tags: bool = True
     wd_tags: list[str] = Field(default_factory=list)
     wd_sort_descending: bool = True
@@ -82,6 +92,9 @@ class CaptionPreviewConfig(BaseModel, extra="forbid"):
     window_title: str = "Tag dataset"
     window_width: int = Field(default=1100, gt=0)
     window_height: int = Field(default=800, gt=0)
+
+    image_dialog_width: int = Field(default=1000, gt=0)
+    image_dialog_height: int = Field(default=800, gt=0)
 
     image_column_title: str = "Image"
     caption_column_title: str = "Caption"
@@ -142,6 +155,8 @@ def collect_rows(config: CaptionPreviewConfig) -> list[CaptionPreviewRow]:
             if wd_path.exists()
             else None
         )
+
+        config.caption_history.setdefault(str(image), text_caption)
         rows.append(
             CaptionPreviewRow(
                 path=image,
@@ -180,6 +195,25 @@ def compile_patterns(
         patterns.append((expression, text_format))
 
     return patterns
+
+
+@beartype
+def caption_navigation(event: QKeyEvent) -> tuple[int, bool] | None:
+    modifiers = event.modifiers()
+
+    if event.key() not in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+        return None
+
+    if modifiers & (Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier):
+        return None
+
+    if modifiers & Qt.KeyboardModifier.ControlModifier:
+        return (0, True)
+    else:
+        backwards = event.key() == Qt.Key.Key_Backtab or bool(
+            modifiers & Qt.KeyboardModifier.ShiftModifier
+        )
+        return (-1 if backwards else 1, False)
 
 
 @beartype
@@ -291,7 +325,7 @@ class ImageDelegate(QStyledItemDelegate):
         widget = option.widget
         style = widget.style() if widget is not None else QApplication.style()
         style.drawControl(
-            style.ControlElement.CE_ItemViewItem,
+            QStyle.ControlElement.CE_ItemViewItem,
             background,
             painter,
             widget,
@@ -367,9 +401,10 @@ class CaptionHighlighter(QsciLexerCustom):
     def description(self, style: int) -> str:
         if style == 0:
             return "Default caption text"
-        if 1 <= style <= len(self.patterns):
+        elif 1 <= style <= len(self.patterns):
             return f"Caption pattern {style}"
-        return ""
+        else:
+            return ""
 
     def configure_formats(self, font: QFont) -> None:
         self.setDefaultFont(font)
@@ -469,6 +504,7 @@ class CaptionHighlighter(QsciLexerCustom):
 @beartype
 class CaptionEditor(SciEditor):
     editingFinished = pyqtSignal()
+    navigation = pyqtSignal(int, bool)
 
     def __init__(
         self,
@@ -495,6 +531,34 @@ class CaptionEditor(SciEditor):
         self.set_editor_lexer(self.highlighter)
         self.highlighter.configure_formats(font)
 
+    def event(self, event: QEvent) -> bool:
+        if isinstance(event, QKeyEvent):
+            navigation = caption_navigation(event)
+            if navigation is not None:
+                if event.type() == QEvent.Type.KeyPress:
+                    self.navigation.emit(*navigation)
+                    event.accept()
+                    return True
+                elif event.type() == QEvent.Type.ShortcutOverride:
+                    event.accept()
+                    return True
+
+        return super().event(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.StandardKey.Undo):
+            self.undo()
+            event.accept()
+        elif event.matches(QKeySequence.StandardKey.Redo) or (
+            event.key() == Qt.Key.Key_Z
+            and event.modifiers()
+            == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        ):
+            self.redo()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
     def focusOutEvent(self, event: QFocusEvent) -> None:
         super().focusOutEvent(event)
         self.editingFinished.emit()
@@ -502,6 +566,8 @@ class CaptionEditor(SciEditor):
 
 @beartype
 class CaptionDelegate(QStyledItemDelegate):
+    navigation = pyqtSignal(QModelIndex, int, bool)
+
     def __init__(
         self,
         config: CaptionPreviewConfig,
@@ -519,7 +585,16 @@ class CaptionDelegate(QStyledItemDelegate):
         index: QModelIndex,
     ) -> CaptionEditor:
         editor = CaptionEditor(self.config, self.patterns, parent)
+        persistent_index = QPersistentModelIndex(index)
+
         editor.editingFinished.connect(lambda: self.commitData.emit(editor))
+        editor.navigation.connect(
+            lambda offset, toggle: self.navigation.emit(
+                QModelIndex(persistent_index),
+                offset,
+                toggle,
+            )
+        )
         return editor
 
     def setEditorData(self, editor: QWidget, index: QModelIndex) -> None:
@@ -553,7 +628,8 @@ class CaptionDelegate(QStyledItemDelegate):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if isinstance(watched, CaptionEditor):
             return False
-        return super().eventFilter(watched, event)
+        else:
+            return super().eventFilter(watched, event)
 
 
 @beartype
@@ -569,7 +645,8 @@ class ProbabilityDelegate(QStyledItemDelegate):
     def displayText(self, value: Any, locale: QLocale) -> str:
         if value is None:
             return ""
-        return locale.toString(float(value), "f", self.config.wd_score_precision)
+        else:
+            return locale.toString(float(value), "f", self.config.wd_score_precision)
 
 
 @beartype
@@ -604,7 +681,8 @@ class PreviewColumn(ColumnSpec):
             and role == Qt.ItemDataRole.DisplayRole
         ):
             return self.title
-        return None
+        else:
+            return None
 
     def getDelegate(self) -> QAbstractItemDelegate:
         return self.delegate
@@ -703,15 +781,15 @@ class WdTagsColumn(PreviewColumn):
     def probability_sum(self, row: CaptionPreviewRow) -> float:
         if row.wd_tags is None:
             return 0.0
-
-        return sum(
-            (
-                tag.probability
-                for tag in row.wd_tags.tags
-                if tag.name in self.selected_tags
-            ),
-            start=0.0,
-        )
+        else:
+            return sum(
+                (
+                    tag.probability
+                    for tag in row.wd_tags.tags
+                    if tag.name in self.selected_tags
+                ),
+                start=0.0,
+            )
 
     def data(
         self,
@@ -776,9 +854,10 @@ class DatasetModel(AbstractColumnItemModel):
         if orientation == Qt.Orientation.Vertical:
             if role == Qt.ItemDataRole.DisplayRole:
                 return section + 1
-            return None
-
-        return super().headerData(section, orientation, role)
+            else:
+                return None
+        else:
+            return super().headerData(section, orientation, role)
 
     def setData(
         self,
@@ -797,7 +876,79 @@ class DatasetModel(AbstractColumnItemModel):
 
 
 @beartype
+class ImagePreviewDialog(QDialog):
+    def __init__(
+        self,
+        path: Path,
+        config: CaptionPreviewConfig,
+        parent: QWidget,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(str(path))
+        self.resize(
+            config.image_dialog_width,
+            config.image_dialog_height,
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(ScaledImagePreview(str(path), self))
+
+        self.close_shortcuts: list[QShortcut] = []
+        for sequence in (QKeySequence("q"), QKeySequence("Esc")):
+            shortcut = QShortcut(sequence, self)
+            shortcut.setContext(
+                Qt.ShortcutContext.WidgetWithChildrenShortcut,
+            )
+            shortcut.activated.connect(self.reject)
+            self.close_shortcuts.append(shortcut)
+
+
+@beartype
 class DatasetTable(QTableView):
+    navigation = pyqtSignal(int, bool)
+    previewRequested = pyqtSignal(QModelIndex)
+
+    def event(self, event: QEvent) -> bool:
+        if isinstance(event, QKeyEvent):
+            navigation = caption_navigation(event)
+            if navigation is not None:
+                if event.type() == QEvent.Type.KeyPress:
+                    self.navigation.emit(*navigation)
+                    event.accept()
+                    return True
+                elif event.type() == QEvent.Type.ShortcutOverride:
+                    event.accept()
+                    return True
+
+        return super().event(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        index = self.currentIndex()
+        if (
+            index.isValid()
+            and index.column() == 0
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        ):
+            self.previewRequested.emit(index)
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        index = self.indexAt(event.position().toPoint())
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and index.isValid()
+            and index.column() == 0
+        ):
+            self.setCurrentIndex(index)
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self.previewRequested.emit(index)
+            event.accept()
+        else:
+            super().mouseDoubleClickEvent(event)
+
     def wheelEvent(self, event: QWheelEvent) -> None:
         delta = event.angleDelta().y() or event.pixelDelta().y()
         scrollbar = self.verticalScrollBar()
@@ -819,9 +970,10 @@ def compare_equal(left: Any, right: Any) -> int:
 def compare_probabilities(left: Any, right: Any) -> int:
     if left < right:
         return -1
-    if right < left:
+    elif right < left:
         return 1
-    return 0
+    else:
+        return 0
 
 
 @beartype
@@ -832,6 +984,12 @@ class DatasetWindow(QMainWindow, Configurable[CaptionPreviewConfig]):
         self.table = DatasetTable(self)
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
         self.table.setWordWrap(False)
+        self.table.setTabKeyNavigation(False)
+        self.table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectItems,
+        )
+        self.table.navigation.connect(self.on_table_navigation)
+        self.table.previewRequested.connect(self.on_preview_requested)
         self.setCentralWidget(self.table)
 
         self.proxy = ColumnSortFilterProxyModel(self)
@@ -853,6 +1011,60 @@ class DatasetWindow(QMainWindow, Configurable[CaptionPreviewConfig]):
 
     def on_configure(self, checked: bool) -> None:
         self.show_config_dialog()
+
+    def on_table_navigation(self, offset: int, toggle: bool) -> None:
+        self.on_editor_navigation(
+            self.table.currentIndex(),
+            offset,
+            toggle,
+        )
+
+    def on_editor_navigation(
+        self,
+        index: QModelIndex,
+        offset: int,
+        toggle: bool,
+    ) -> None:
+        count = self.proxy.rowCount()
+        if count == 0:
+            return
+
+        row = index.row() if index.isValid() else 0
+        column = index.column() if index.isValid() else 0
+
+        if toggle:
+            target_row = row
+            target_column = 1 if column == 0 else 0
+        else:
+            target_row = (row + offset) % count
+            target_column = 1
+
+        target = self.proxy.index(target_row, target_column)
+        self.table.setCurrentIndex(target)
+        self.table.scrollTo(
+            target,
+            QAbstractItemView.ScrollHint.EnsureVisible,
+        )
+
+        reason = (
+            Qt.FocusReason.BacktabFocusReason
+            if offset < 0
+            else Qt.FocusReason.TabFocusReason
+        )
+        if target_column == 1:
+            editor = self.table.indexWidget(target)
+            if isinstance(editor, CaptionEditor):
+                editor.setFocus(reason)
+        else:
+            self.table.setFocus(reason)
+
+    def on_preview_requested(self, index: QModelIndex) -> None:
+        if not index.isValid() or index.column() != 0:
+            return
+
+        path = index.data(Qt.ItemDataRole.DisplayRole)
+        dialog = ImagePreviewDialog(path, self.config, self)
+        dialog.exec()
 
     def commit_editors(self) -> None:
         if self.caption_delegate is None or self.table.model() is None:
@@ -882,6 +1094,7 @@ class DatasetWindow(QMainWindow, Configurable[CaptionPreviewConfig]):
         self.image_delegate.config = config
         self.probability_delegate.config = config
         self.caption_delegate = CaptionDelegate(config, patterns, self.table)
+        self.caption_delegate.navigation.connect(self.on_editor_navigation)
 
         columns: list[ColumnSpec] = [
             ImageColumn(config.image_column_title, self.image_delegate),
@@ -947,7 +1160,16 @@ def main() -> int:
     parser.add_argument("config", type=Path)
     arguments = parser.parse_args()
 
-    config_path = arguments.config.expanduser().resolve()
+    config_path: Path = arguments.config.expanduser().resolve()
+    if config_path.is_dir():
+        config_path = config_path / "config.json"
+        if not config_path.exists():
+            config_path.write_text(
+                CaptionPreviewConfig(directory=config_path.parent).model_dump_json(
+                    indent=2
+                )
+            )
+
     config = CaptionPreviewConfig.model_validate_json(config_path.read_text())
 
     directory = config.directory.expanduser()
@@ -958,12 +1180,11 @@ def main() -> int:
     application = QApplication([sys.argv[0]])
     window = DatasetWindow(config)
     window.show()
-    try:
-        result = application.exec()
 
-        return result
+    try:
+        return application.exec()
     finally:
-        Path(config_path).write_text(window.config.model_dump_json(indent=2))
+        config_path.write_text(window.config.model_dump_json(indent=2))
 
 
 if __name__ == "__main__":
