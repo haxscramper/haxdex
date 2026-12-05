@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from beartype import beartype
-from haxdex_action.action_cfg import ActionExecutionConfig
+from haxdex_action.action_cfg import ActionConfig, ActionExecutionConfig
 from haxdex_read_media.indexers.exif_metadata import ExifMetadataIndexer
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer
 from haxdex_read_media.indexers.file_stats import FileStatsIndexer
@@ -29,6 +29,7 @@ class IndexServiceTestState:
     root_names: list[str]
     cfg: IndexServiceConfig
     stable_test_dir: Path
+    act: ActionConfig
 
 
 @beartype
@@ -83,28 +84,26 @@ def init_core_index_service(
             paths=index_paths,
             reset=True,
         ),
-        indexers={
+        indexer_configs={
             FFProbeIndexer.asset_name: FFProbeIndexer.config_model(),
             ExifMetadataIndexer.asset_name: ExifMetadataIndexer.config_model(),
             FileStatsIndexer.asset_name: FileStatsIndexer.config_model(),
             FileMimeIndexer.asset_name: FileMimeIndexer.config_model(),
         },
-        resources={},
+        resource_configs={},
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
         db=DatabaseConfig(directory=stable_test_dir),  # type: ignore
         # action_file=stable_test_dir.joinpath("actions.jsonl"),
         # act=ActionConfig(execution=act_conf),
         logging=LoggingConfig(),
+        indexer_types=indexer_types,
+        resource_types=resource_types,
     )
 
     if reset:
         IndexService.reset_for_config(cfg)
 
-    service = IndexService(
-        cfg=cfg,
-        indexer_types=indexer_types,
-        resource_types=resource_types,
-    )
+    service = IndexService(cfg=cfg)
 
     return IndexServiceTestState(
         service=service,
@@ -113,4 +112,5 @@ def init_core_index_service(
         root_names=root_names,
         cfg=cfg,
         stable_test_dir=stable_test_dir,
+        act=ActionConfig(execution=act_conf),
     )

@@ -9,6 +9,7 @@ from typing import Optional
 from beartype import beartype
 from haxdex_core.db import IndexDatabase
 from haxdex_core.file_iteration import (
+    DirConfig,
     RootFilter,
     match_root,
     prepare_root_filters,
@@ -220,7 +221,7 @@ def load_file_tree_from_cache(
 def build_file_tree(
     ctx: RunContext,
     db: IndexDatabase,
-    root_directories: Sequence[zDirConfig],
+    root_directories: Sequence[DirConfig],
     indexers: Sequence[BaseIndexer],
     columns: Sequence[FileTreeColumnSpec],
     cache_path: Path,

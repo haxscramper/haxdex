@@ -45,6 +45,7 @@ def test_e2e_tree_build(stable_test_dir: Path):
         index_cfg=tree_index_cfg.cfg,
         indexer_instances=tree_index_cfg.service.indexer_instances,
         columns=init_file_tree_columns(index),
+        file_tree_cfg=tree_index_cfg.file_tree_view,
     )
 
     assert core.model.rowCount() == 1

@@ -61,12 +61,6 @@ gammaray_file_tree: schema
     uv run gammaray $(uv run which python) src/haxdex/cli/cli.py file_tree_view "{{ CONFIG_FILE }}"
 
 
-run_arango:
-    docker run -d -e ARANGO_ROOT_PASSWORD="test" --network host arangodb/enterprise:3.12.9.1 \
-        --server.session-timeout 360000 \
-        --vector-index
-
-
 
 HAXDEX_ROOT := source_directory()
 CONAN_PROFILE := env("CONAN_PROFILE")
@@ -122,3 +116,6 @@ run_to_output target *ARGS:
     -just {{target}} {{ARGS}} > build/target_result.log 2>&1
     echo "execution OK"
     
+reinstall_local:
+    uv lock --refresh-package hstd-py-lib
+    uv sync --reinstall-package hstd-py-lib

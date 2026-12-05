@@ -8,7 +8,12 @@ from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from haxdex_core.file_iteration import DirConfig
-from haxdex_core.job_types import BaseIndexerConfig
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    BaseResourceConfig,
+)
 from haxdex_core.utils import get_xdg_cache_dir
 
 _INDEXER_BY_NAME = {cls.asset_name: cls for cls in CLI_INDEXER_TYPES}
@@ -95,8 +100,24 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
 
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
-    indexers: dict[str, BaseIndexerConfig] = Field(default_factory=dict, exclude=True)
-    resources: dict[str, BaseModel] = Field(default_factory=dict, exclude=True)
+    indexer_types: list[type[BaseIndexer]] = Field(
+        exclude=True, description="List of all types the indexer service can handle"
+    )
+
+    resource_types: list[type[BaseResource]] = Field(
+        exclude=True, description="List of all resources the service can create"
+    )
+
+    indexer_configs: dict[str, BaseIndexerConfig] = Field(
+        default_factory=dict,
+        exclude=True,
+        description="Configuration objects for a subset of known indexers",
+    )
+    resource_configs: dict[str, BaseResourceConfig] = Field(
+        default_factory=dict,
+        exclude=True,
+        description="Configuration objects for a subset of known resources",
+    )
     perf_trace_file: OutputFile | None = None
 
     # exactly one of these must be set
@@ -108,15 +129,15 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
         if not isinstance(data, dict):
             return data
 
-        if "indexers" not in data:
-            data["indexers"] = {name: {} for name in _INDEXER_BY_NAME}
+        if "indexer_configs" not in data:
+            data["indexer_configs"] = {name: {} for name in _INDEXER_BY_NAME}
 
-        if "resources" not in data:
-            data["resources"] = {name: {} for name in _RESOURCE_BY_NAME}
+        if "resource_configs" not in data:
+            data["resource_configs"] = {name: {} for name in _RESOURCE_BY_NAME}
 
         return data
 
-    @field_validator("indexers", mode="before")
+    @field_validator("indexer_configs", mode="before")
     @classmethod
     def _validate_indexers_field(cls, value: Any) -> dict[str, BaseModel]:
         if value is None:
@@ -130,10 +151,10 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
         return _validate_plugin_config_map(
             raw=value,
             registry=_INDEXER_BY_NAME,
-            kind="indexer",
+            kind="indexer_configs",
         )
 
-    @field_validator("resources", mode="before")
+    @field_validator("resource_configs", mode="before")
     @classmethod
     def _validate_resources_field(cls, value: Any) -> dict[str, BaseModel]:
         if value is None:
@@ -145,7 +166,7 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
         return _validate_plugin_config_map(
             raw=value,
             registry=_RESOURCE_BY_NAME,
-            kind="resource",
+            kind="resource_configs",
         )
 
     @model_validator(mode="after")

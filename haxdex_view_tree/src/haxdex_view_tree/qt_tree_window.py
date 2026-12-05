@@ -44,6 +44,39 @@ from haxdex.gui.common.qt_utils import get_settings
 
 @beartype
 class FileTreeQueryCore:
+    def __init__(
+        self,
+        ctx: RunContext,
+        index_cfg: IndexServiceConfig,
+        file_tree_cfg: FileTreeViewConfig,
+        columns: Sequence[FileTreeColumnSpec],
+        db: IndexDatabase,
+        indexer_instances: Sequence[BaseIndexer],
+    ) -> None:
+        self.columns = columns
+        self.cfg = index_cfg
+        self.file_tree_cfg = file_tree_cfg
+
+        assert file_tree_cfg
+
+        nodes = build_file_tree(
+            ctx=ctx,
+            db=db,
+            root_directories=file_tree_cfg.root_dirs,
+            indexers=indexer_instances,
+            columns=self.columns,
+            cache_path=file_tree_cfg.visual_tree_cache_path,
+            user_edit_path=file_tree_cfg.user_edit_path,
+        )
+
+        logger.debug(f"build file tree with {len(nodes)}")
+
+        self.model = FileTreeModel(
+            columns=self.columns,
+            nodes=nodes,
+        )
+        self.model.dataChanged.connect(self.user_data_changed)
+
     @staticmethod
     def build_reference_tree(
         ctx: RunContext,
@@ -118,39 +151,6 @@ class FileTreeQueryCore:
             columns.append(KnownActionColumnSpec("actions", executor))
 
         return columns
-
-    def __init__(
-        self,
-        ctx: RunContext,
-        index_cfg: IndexServiceConfig,
-        file_tree_cfg: FileTreeViewConfig,
-        columns: Sequence[FileTreeColumnSpec],
-        db: IndexDatabase,
-        indexer_instances: Sequence[BaseIndexer],
-    ) -> None:
-        self.columns = columns
-        self.cfg = index_cfg
-        self.file_tree_cfg = file_tree_cfg
-
-        assert file_tree_cfg
-
-        nodes = build_file_tree(
-            ctx=ctx,
-            db=db,
-            root_directories=file_tree_cfg.root_dirs,
-            indexers=indexer_instances,
-            columns=self.columns,
-            cache_path=file_tree_cfg.visual_tree_cache_path,
-            user_edit_path=file_tree_cfg.user_edit_path,
-        )
-
-        logger.debug(f"build file tree with {len(nodes)}")
-
-        self.model = FileTreeModel(
-            columns=self.columns,
-            nodes=nodes,
-        )
-        self.model.dataChanged.connect(self.user_data_changed)
 
     def first_hash(self) -> FileHash | None:
         first_index = self.model.first_index_with_hash()

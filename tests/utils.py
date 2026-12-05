@@ -27,6 +27,7 @@ from haxdex_view_tree.columns.video_bitrate_columns import VideoBitrateColumnSpe
 from haxdex_view_tree.columns.video_framerate_column import VideoFramerateColumnSpec
 from haxdex_view_tree.columns.video_resolution_column import VideoResolutionColumnSpec
 from haxdex_view_tree.file_tree_config import FileTreeViewConfig
+from hstd_py_lib.pydantic_utils import model_update
 from loguru import logger
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex
 
@@ -54,8 +55,8 @@ def init_file_tree_columns(
             FileDuplicateColumnSpec("file_duplicates", reference_tree=reference_tree)
         )
 
-    if index.cfg.act and index.cfg.act.execution.sqlite_path.exists():
-        executor = ActionExecutor(index.cfg.act.execution)
+    if index.act and index.act.execution.sqlite_path.exists():
+        executor = ActionExecutor(index.act.execution)
         specs.append(KnownActionColumnSpec("actions", executor))
 
     return specs
@@ -70,6 +71,7 @@ class FileTreeServiceConfig:
     root_names: list[str]
     cfg: IndexServiceConfig
     stable_test_dir: Path
+    file_tree_view: FileTreeViewConfig
 
 
 def init_file_tree_config(index: IndexServiceTestState) -> FileTreeServiceConfig:
@@ -77,26 +79,13 @@ def init_file_tree_config(index: IndexServiceTestState) -> FileTreeServiceConfig
     all_root_dirs = [
         dir_cfg for path_cfg in index.cfg.index.paths for dir_cfg in path_cfg.paths
     ]
-    cfg = index.cfg.model_copy(
-        update=dict(
-            index=None,
-            file_tree_view=FileTreeViewConfig(
-                root_dirs=all_root_dirs,
-                reference_tree_cache_path=index.stable_test_dir.joinpath(
-                    "reference_tree_cache.sqlite"
-                ),
-                visual_tree_cache_path=index.stable_test_dir.joinpath(
-                    "input_tree_cache.sqlite"
-                ),
-                user_edit_path=index.stable_test_dir.joinpath("user_actions.sqlite"),
-                reference_dir=DirConfig(path=index.data_dir),
-            ),
-        )
+    cfg = model_update(
+        index.cfg,
+        index=None,
     )
 
     service = IndexService(
         cfg=cfg,
-        only_short_curcuit_checks=False,
     )
 
     return FileTreeServiceConfig(
@@ -106,6 +95,17 @@ def init_file_tree_config(index: IndexServiceTestState) -> FileTreeServiceConfig
         root_names=index.root_names,
         cfg=cfg,
         stable_test_dir=index.stable_test_dir,
+        file_tree_view=FileTreeViewConfig(
+            root_dirs=all_root_dirs,
+            reference_tree_cache_path=index.stable_test_dir.joinpath(
+                "reference_tree_cache.sqlite"
+            ),
+            visual_tree_cache_path=index.stable_test_dir.joinpath(
+                "input_tree_cache.sqlite"
+            ),
+            user_edit_path=index.stable_test_dir.joinpath("user_actions.sqlite"),
+            reference_dir=DirConfig(path=index.data_dir),
+        ),
     )
 
 

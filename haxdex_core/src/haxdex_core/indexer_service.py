@@ -11,7 +11,7 @@ from haxdex_core.db import IndexDatabase
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexing_flow import run_indexing_per_root_plan
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import BaseIndexer, RunContext
 from haxdex_core.utils import (
     get_xdg_cache_dir,
 )
@@ -30,22 +30,15 @@ class IndexService:
 
         assert False, f"No indexer named {s}"
 
-    def __init__(
-        self,
-        cfg: IndexServiceConfig,
-        indexer_types: list[type[BaseIndexer]],
-        resource_types: list[type[BaseResource]],
-    ) -> None:
+    def __init__(self, cfg: IndexServiceConfig) -> None:
         self.cfg = cfg
         self.resource_instances = []
         self.indexer_instances: list[BaseIndexer] = []
-        self.indexer_types = indexer_types
-        self.resource_types = resource_types
 
-        enabled_resources = set(cfg.resources)
-        enabled_indexers = set(cfg.indexers)
+        enabled_resources = set(cfg.resource_configs)
+        enabled_indexers = set(cfg.indexer_configs)
 
-        for resource_type in resource_types:
+        for resource_type in self.cfg.resource_types:
             key = resource_type.resource_key
             if key not in enabled_resources:
                 continue
@@ -56,9 +49,11 @@ class IndexService:
                     f"Resource {key!r} requires resources: {sorted(missing)}"
                 )
 
-            self.resource_instances.append(resource_type(config=cfg.resources[key]))
+            self.resource_instances.append(
+                resource_type(config=cfg.resource_configs[key])
+            )
 
-        for indexer_type in indexer_types:
+        for indexer_type in self.cfg.indexer_types:
             key = indexer_type.asset_name
             if key not in enabled_indexers:
                 continue
@@ -81,7 +76,7 @@ class IndexService:
         )
 
         try:
-            for indexer_type in indexer_types:
+            for indexer_type in self.cfg.indexer_types:
                 key = indexer_type.asset_name
                 if key not in enabled_indexers:
                     continue
@@ -89,13 +84,13 @@ class IndexService:
                 database = self.db.open_indexer(
                     asset_name=key,
                     result_schema=indexer_type.result_schema,
-                    reset_db=cfg.indexers[key].reset_db,
+                    reset_db=cfg.indexer_configs[key].reset_db,
                 )
 
                 self.indexer_instances.append(
                     indexer_type(
                         database=database,
-                        config=cfg.indexers[key],
+                        config=cfg.indexer_configs[key],
                     )
                 )
         except BaseException:
@@ -189,10 +184,6 @@ class IndexService:
         assert self.cfg.index is not None
         index_cfg = self.cfg.index
         self.ctx.start_trace()
-
-        assert {t.asset_name for t in self.indexer_instances} == set(
-            self.cfg.indexers.keys()
-        )
 
         with self.ctx.trace_scope("create runner"):
             runner = IndexRuntime(

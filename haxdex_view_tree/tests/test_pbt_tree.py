@@ -101,6 +101,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from haxdex.gui.common.qt_model_roles import CustomModelRole
+from haxdex.services.default_job_types import (
+    DEFAULT_INDEXER_TYPES,
+    DEFAULT_RESOURCE_TYPES,
+)
 from haxdex_view_tree.tests.generation import (
     GeneratedDirectory,
     GeneratedIndexerEntry,
@@ -741,7 +745,13 @@ def run_initial_index_collection(
     directories: list[GeneratedDirectory],
 ):
     data_dir = stable_test_dir / "data"
-    index = init_core_index_service(stable_test_dir, root_names=root_names)
+    index = init_core_index_service(
+        stable_test_dir,
+        root_names=root_names,
+        indexer_types=DEFAULT_INDEXER_TYPES,
+        resource_types=DEFAULT_RESOURCE_TYPES,
+    )
+
     index.service.run_index()
 
     run_index_validation(index, [d for _, _, d in materialized_roots])
@@ -1022,17 +1032,19 @@ def test_cli_index_rerun(
             ],
             reset=False,
         ),
-        indexers={
+        indexer_configs={
             FFProbeIndexer.asset_name: FFProbeIndexer.config_model(),
             ExifMetadataIndexer.asset_name: ExifMetadataIndexer.config_model(),
             FileStatsIndexer.asset_name: FileStatsIndexer.config_model(),
             FileMimeIndexer.asset_name: FileMimeIndexer.config_model(),
             DocumentBlockIndexer.asset_name: DocumentBlockIndexer.config_model(),
         },
-        resources={},
+        resource_configs={},
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
         db=DatabaseConfig(directory=stable_test_dir),
         logging=LoggingConfig(setup_handlers=False),
+        indexer_types=DEFAULT_INDEXER_TYPES,
+        resource_types=DEFAULT_RESOURCE_TYPES,
     )
 
     IndexService.reset_for_config(cfg)
@@ -1091,14 +1103,14 @@ def test_cli_index_rerun(
         }
 
         service = IndexService(cfg)
-        main_impl("index", cfg)
+        service.run_index()
 
         hash_cache_1 = hash_cache_calculate.call_count
         indexer_calls_1 = {
             name: spy.call_count for name, spy in indexer_run_spies.items()
         }
 
-        main_impl("index", cfg)
+        service.run_index()
 
         def assert_no_cache_rerun():
             assert hash_cache_1 == hash_cache_calculate.call_count, (
@@ -1121,6 +1133,6 @@ def test_cli_index_rerun(
 
         # Dropping arango database should not invalidate existing sqlite cache,
         # and should not trigger file re-indexing.
-        main_impl("index", cfg)
+        service.run_index()
         assert_no_cache_rerun()
         assert_no_index_rerun()
