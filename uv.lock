@@ -1393,7 +1393,7 @@ dependencies = [
     { name = "tomli-w" },
 ]
 wheels = [
-    { filename = "hstd_py_lib-0.1.0-py3-none-any.whl", hash = "sha256:d8f5ad2de73e611f53c2a3560c2ef6b6f275691ed41cbca69b5b1569d369458e" },
+    { filename = "hstd_py_lib-0.1.0-py3-none-any.whl", hash = "sha256:f80c024aab8af142dc9edb7f08ba28d4fa0a855c34e603b092d57674e90885e1" },
 ]
 
 [package.metadata]

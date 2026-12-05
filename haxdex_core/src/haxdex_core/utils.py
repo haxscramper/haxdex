@@ -1,6 +1,7 @@
 import enum
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,6 @@ from pydantic import (
     create_model,
 )
 from pydantic_core import CoreSchema
-from PyQt6.QtCore import QLoggingCategory
 from sqlalchemy import URL, Engine, create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase
 
@@ -51,6 +51,8 @@ def propagate_logger_level(logger_name: str, level: int):
 
 
 def stfu_logs():
+    from PyQt6.QtCore import QLoggingCategory
+
     for logger_name in [
         "openai._base_client",
         "git.cmd",
@@ -346,3 +348,24 @@ def _orm_schema(
 
 type OrmValue[T] = Annotated[T, GetPydanticSchema(_orm_schema)]
 "Wrap SQLAlchemy ORM objects when used in the pydantic models"
+
+
+@beartype
+def split_identifier(value: str) -> list[str]:
+    """Split camelCase, PascalCase, and snake_case, preserving acronyms."""
+    return [
+        segment
+        for segment in re.split(
+            r"_+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+            value,
+        )
+        if segment
+    ]
+
+
+@beartype
+def ident_to_upper_snake(value: str) -> str:
+    """
+    PascalCase -> PASCAL_CASE
+    """
+    return "_".join(it.upper() for it in split_identifier(value))

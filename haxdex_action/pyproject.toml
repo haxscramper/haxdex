@@ -10,6 +10,7 @@ dependencies = [
     "pydantic>=2",
     "sqlalchemy>=2",
     "hstd_py_lib",
+    "haxdex_view_tree",
 ]
 
 [dependency-groups]

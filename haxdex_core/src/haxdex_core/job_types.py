@@ -5,9 +5,14 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
 from types import get_original_bases
-from typing import Annotated, Any, ClassVar, Iterator, get_args, get_origin
+from typing import Annotated, Any, ClassVar, Iterator, Optional, get_args, get_origin
 
 from beartype import beartype
+from hstd_py_lib.indent_logging import (
+    IndentedConfigInit,
+    IndentLogger,
+    read_logging_config,
+)
 from pydantic import BaseModel, BeforeValidator, PlainSerializer, WithJsonSchema
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
@@ -16,6 +21,7 @@ from haxdex_core.database import IndexerStore
 from haxdex_core.db import IndexDatabase
 from haxdex_core.trace import TraceWriter
 from haxdex_core.types import FileRef, IndexerRequest
+from haxdex_core.utils import ident_to_upper_snake
 
 
 class RunContext:
@@ -65,15 +71,14 @@ def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
     return result
 
 
-class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
+class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC, IndentLogger):
     """
-    Base class for all the resource providers that are necessary
-    for the indexer to run. The resource provider receives a request
-    and returns a pydantic model with the target structure.
+    Base class for all the resource providers that are necessary for the indexer to run.
+    The resource provider receives a request and returns a pydantic model with the target
+    structure.
 
-    - Resource provider is not *expected* to do any sort of DB
-      insertion, caching or anything else, but it may do so
-      as needed based on the internal implementation.
+    - Resource provider is not *expected* to do any sort of DB insertion, caching or
+      anything else, but it may do so as needed based on the internal implementation.
     - Provider overall is close to a `Request -> ResultT` functor
     - Resource provider might depend on other resource providers
     """
@@ -114,6 +119,10 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
 
         BaseResource._registry.append(cls)
 
+    def __init__(self, config: ConfigT, log_config: IndentedConfigInit = None) -> None:
+        super().__init__(log_config=log_config)
+        self.config = config
+
     @classmethod
     def get_name(cls) -> str:
         return cls.__name__
@@ -130,9 +139,6 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
     def get_type_map(cls) -> dict[str, type[BaseResource]]:
         return _build_type_map(cls.get_types(), "resource")
 
-    def __init__(self, config: ConfigT) -> None:
-        self.config = config
-
     @abstractmethod
     def handle(
         self,
@@ -145,21 +151,21 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
 
 class BaseIndexerConfig(BaseModel, extra="forbid"):
     reset_db: bool = False
+    log_path: Optional[Path] = None
 
 
 class BaseIndexer[
     TableT: DeclarativeBase,
     ConfigT: BaseIndexerConfig,
-](ABC):
+](ABC, IndentLogger):
     """
-    Indexer is a base interface for inserting the indexing results
-    into the database file. The indexer declares the table type
-    and the configuration type, so the runtime would manage the
-    lifetime of the database. Then the indexer performs data
-    insertion into the database.
+    Indexer is a base interface for inserting the indexing results into the database file.
+    The indexer declares the table type and the configuration type, so the runtime would
+    manage the lifetime of the database. Then the indexer performs data insertion into the
+    database.
 
-    Indexer might depend on other indexers or resources, the runtime
-    will manage the ordering of the indexer execution.
+    Indexer might depend on other indexers or resources, the runtime will manage the
+    ordering of the indexer execution.
     """
 
     result_schema: ClassVar[MetaData]
@@ -207,6 +213,40 @@ class BaseIndexer[
 
         BaseIndexer._registry.append(cls)
 
+    def __init__(
+        self,
+        database: IndexerStore,
+        config: ConfigT,
+        log_config: IndentedConfigInit = None,
+    ) -> None:
+        if not isinstance(config, self.config_type):
+            raise TypeError(
+                f"Indexer {self.get_name()!r} requires config of type "
+                f"{self.config_type.__qualname__}, "
+                f"got {type(config).__qualname__}"
+            )
+
+        if database.indexer_type is not type(self):
+            raise ValueError(
+                f"Database for {database.indexer_type.__module__}."
+                f"{database.indexer_type.__qualname__} cannot be used by "
+                f"indexer {type(self).__module__}.{type(self).__qualname__}"
+            )
+
+        if self.max_parallel < 1:
+            raise ValueError("max_parallel must be greater than zero")
+
+        super().__init__(
+            log_config=log_config
+            or read_logging_config(
+                f"HAXDEX_{ident_to_upper_snake(self.get_name())}",
+                log_file=config.log_path,
+            )
+        )
+
+        self.database = database
+        self.config = config
+
     @classmethod
     def get_name(cls) -> str:
         return cls.__name__
@@ -226,32 +266,8 @@ class BaseIndexer[
     def get_table_type(self) -> type[TableT]:
         return self.table_type
 
-    def __init__(
-        self,
-        database: IndexerStore,
-        config: ConfigT,
-    ) -> None:
-        if not isinstance(config, self.config_type):
-            raise TypeError(
-                f"Indexer {self.get_name()!r} requires config of type "
-                f"{self.config_type.__qualname__}, "
-                f"got {type(config).__qualname__}"
-            )
-
-        if database.indexer_type is not type(self):
-            raise ValueError(
-                f"Database for {database.indexer_type.__module__}."
-                f"{database.indexer_type.__qualname__} cannot be used by "
-                f"indexer {type(self).__module__}.{type(self).__qualname__}"
-            )
-
-        if self.max_parallel < 1:
-            raise ValueError("max_parallel must be greater than zero")
-
-        self.database = database
-        self.config = config
-
     def can_run(self, path: Path) -> bool:
+        "Check if the path can be processed by the indexer; most commonly filter on extension"
         return True
 
     @abstractmethod
@@ -263,11 +279,10 @@ class BaseIndexer[
         assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         """
-        Execute a single indexing operation, inserting the resulting data
-        into the database. The method will receive an instance of the resource
-        provider to request the data, and the dictionary of the indexer
-        stores. The list of provided resources and the assets depends on the
-        dependencies declared in the class definition.
+        Execute a single indexing operation, inserting the resulting data into the
+        database. The method will receive an instance of the resource provider to request
+        the data, and the dictionary of the indexer stores. The list of provided resources
+        and the assets depends on the dependencies declared in the class definition.
         """
         raise NotImplementedError
 

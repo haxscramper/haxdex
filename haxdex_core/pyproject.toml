@@ -12,6 +12,7 @@ dependencies = [
     "platformdirs",
     "pathspec",
     "hstd_py_lib",
+    "PyQt6",
 ]
 
 [dependency-groups]

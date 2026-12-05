@@ -927,11 +927,32 @@ def run_action_column_validation(
     assert 0 < len(df[df["actions"].notna()])
 
 
+@beartype
+def _save_failing_example(
+    test: Callable[[Path, list[GeneratedDirectory]], None],
+) -> Callable[[Path, list[GeneratedDirectory]], None]:
+    @wraps(test)
+    def wrapped(
+        stable_test_dir: Path,
+        directories: list[GeneratedDirectory],
+    ) -> None:
+        try:
+            test(stable_test_dir, directories)
+        except Exception as error:
+            failure_path = stable_test_dir / "fail.txt"
+            failure_path.write_text(pformat(directories, width=100))
+            error.add_note(f"Failing directories saved to: {failure_path.resolve()}")
+            raise
+
+    return wrapped
+
+
 @settings(
     suppress_health_check=[HealthCheck.function_scoped_fixture],
     phases=[Phase.generate],
     max_examples=1,  # 20
     deadline=5000,
+    verbosity=Verbosity.quiet,
 )
 @given(
     directories=st.lists(
@@ -952,6 +973,7 @@ def run_action_column_validation(
 )
 @clean_test_dir
 @capture_logs(test_name="main.log")
+@_save_failing_example
 def test_generated_indexer_directory(
     stable_test_dir: Path,
     directories: list[GeneratedDirectory],
@@ -980,26 +1002,6 @@ def test_generated_indexer_directory(
         stable_test_dir=stable_test_dir,
         materialized_roots=materialized_roots,
     )
-
-
-@beartype
-def _save_failing_example(
-    test: Callable[[Path, list[GeneratedDirectory]], None],
-) -> Callable[[Path, list[GeneratedDirectory]], None]:
-    @wraps(test)
-    def wrapped(
-        stable_test_dir: Path,
-        directories: list[GeneratedDirectory],
-    ) -> None:
-        try:
-            test(stable_test_dir, directories)
-        except Exception as error:
-            failure_path = stable_test_dir / "fail.txt"
-            failure_path.write_text(pformat(directories, width=100))
-            error.add_note(f"Failing directories saved to: {failure_path.resolve()}")
-            raise
-
-    return wrapped
 
 
 @settings(
