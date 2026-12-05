@@ -25,3 +25,16 @@ class IndexerRequest(BaseModel, extra="forbid", frozen=True):
 
     def get_hash_str(self) -> str:
         return self.file_ref.hash.hash
+
+
+type AnyFileRef = FileHash | FileRef | str
+
+
+def get_file_hash(ref: AnyFileRef) -> str:
+    if isinstance(ref, str):
+        return ref
+
+    if isinstance(ref, FileHash):
+        return ref.hash
+
+    return ref.hash.hash

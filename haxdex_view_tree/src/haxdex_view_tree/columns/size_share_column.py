@@ -4,6 +4,7 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Any, Literal, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_read_media.indexers.file_stats import FileStatsIndexer
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
@@ -127,7 +128,7 @@ class SizeShareColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         resolved_path = args.path.resolve()

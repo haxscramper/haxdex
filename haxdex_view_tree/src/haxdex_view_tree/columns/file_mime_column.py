@@ -1,5 +1,6 @@
 from beartype import beartype
 from beartype.typing import Any, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_read_media.indexers.mime_indexer import (
     FileMimeIndexer,
 )
@@ -26,7 +27,7 @@ class FileMimeColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         if FileMimeIndexer.get_name() in assets:

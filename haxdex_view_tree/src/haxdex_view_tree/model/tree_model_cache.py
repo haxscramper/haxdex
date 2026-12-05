@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from haxdex_core.db import IndexDatabase
+from haxdex_core.db_utils import get_all_results_for_hash
 from haxdex_core.job_types import BaseIndexer, RunContext
 from haxdex_core.types import FileHash
 from haxdex_core.utils import create_cache_engine
@@ -14,11 +15,8 @@ from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
     FileTreeInitArgs,
 )
-from haxdex_view_tree.model.tree_model_fetch import (
-    FilePathRow,
-    fetch_indexer_assets,
-)
-from hstd_py_lib.pydantic_utils import model_to_json_data
+from haxdex_view_tree.model.tree_model_fetch import FilePathRow
+from hstd_py_lib.pydantic_utils import ExceptionContextNote, model_to_json_data
 from loguru import logger
 from sqlalchemy import (
     Column,
@@ -333,16 +331,12 @@ def store_missing_file_columns(
     if not missing_rows:
         return
 
-    missing_hashes = list(dict.fromkeys(row.hash for row in missing_rows))
-    assets_by_hash = fetch_indexer_assets(ctx, db, missing_hashes, indexers)
-
     rows: list[dict[str, str]] = []
-
     with ctx.trace_scope("populate file tree cache", file_count=len(missing_rows)):
         for row_data in missing_rows:
             path = Path(row_data.path)
             file_hash = FileHash(hash=row_data.hash)
-            assets = assets_by_hash[row_data.hash]
+            assets = get_all_results_for_hash(db, indexers, row_data.hash)
 
             row: dict[str, str] = {
                 "hash": row_data.hash,
@@ -367,10 +361,11 @@ def store_missing_file_columns(
                 if "file_name" == column.column_name:
                     assert str(path).endswith(data.name), f"{path} --> {data.name}"
 
-                row[column.column_name] = json.dumps(
-                    None if data is None else model_to_json_data(data),
-                    separators=(",", ":"),
-                )
+                with ExceptionContextNote(f"Processing column {column}"):
+                    row[column.column_name] = json.dumps(
+                        None if data is None else model_to_json_data(data),
+                        separators=(",", ":"),
+                    )
 
             rows.append(row)
 

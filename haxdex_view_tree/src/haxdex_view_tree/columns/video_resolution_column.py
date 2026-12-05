@@ -1,5 +1,6 @@
 from beartype import beartype
 from beartype.typing import Any, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap, get_one_indexer_result
 from haxdex_core.utils import OrmValue
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer, FFProbeInfo
 from haxdex_view_tree.columns.file_tree_column import (
@@ -34,11 +35,11 @@ class VideoResolutionColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
-        if FFProbeIndexer.get_name() in assets:
-            result = cast(FFProbeInfo, assets[FFProbeIndexer.get_name()])
+        if FFProbeIndexer in assets:
+            result = get_one_indexer_result(FFProbeIndexer, assets)
             return VideoResolutionData(probe=result)
 
         return None

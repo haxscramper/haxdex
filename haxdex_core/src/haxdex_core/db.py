@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Self
 
+from beartype import beartype
 from loguru import logger
 from sqlalchemy import Connection, String, and_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -32,16 +34,24 @@ class CatalogFile(CatalogBase):
 
 
 class CatalogFilePath(CatalogBase):
+    "File path in a rooted catalog, without resolved absolte paths"
+
     __tablename__ = "file_paths"
 
     file_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     root_name: Mapped[str] = mapped_column(String, primary_key=True)
+    """
+    Name of the root where the index is stored, the root name and 
+    path is stored separately, to allow the index database to be moved
+    or re-targeted without rebuilding the whole index. Especially 
+    relevant for indexing on the externally mounted storage. 
+    """
     relative: Mapped[str] = mapped_column(String, primary_key=True)
     suffix: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
 
 
-class _CatalogStoreType:
+class CatalogStoreType:
     """Store source for the catalog, which is not a plugin indexer."""
 
     table_type = CatalogFile
@@ -51,6 +61,7 @@ class _CatalogStoreType:
         return "catalog"
 
 
+@beartype
 class IndexDatabase:
     def __init__(self, directory: Path, hash_cache: HashCache) -> None:
         self.directory = directory.expanduser().absolute()
@@ -61,7 +72,7 @@ class IndexDatabase:
 
         self._catalog = IndexerStore(
             path=self.directory / "catalog.duckdb",
-            indexer_type=_CatalogStoreType,
+            indexer_type=CatalogStoreType,
             reset_db=False,
         )
 
@@ -100,13 +111,16 @@ class IndexDatabase:
         self._indexer_databases[name] = database
         return database
 
-    def get_indexer_database(self, name: str) -> IndexerStore:
-        return self._indexer_databases[name]
+    def get_indexer_database(self, name: BaseIndexerProtocol) -> IndexerStore:
+        return self._indexer_databases[name.get_name()]
 
-    def has_indexer_result(self, ref: FileHash | FileRef, indexer: str) -> bool:
+    def has_indexer_result(
+        self, ref: FileHash | FileRef, indexer: BaseIndexerProtocol
+    ) -> bool:
         return self.get_indexer_database(indexer).has_file(ref)
 
-    def get_indexer_connection(self, name: str) -> Iterator[Connection]:
+    @contextmanager
+    def get_indexer_connection(self, name: BaseIndexerProtocol) -> Iterator[Connection]:
         with self.get_indexer_database(name).connection() as connection:
             yield connection
 
@@ -185,6 +199,10 @@ class IndexDatabase:
                 )
 
         return ref
+
+    def iterate_file_catalog(self) -> Iterator[CatalogFilePath]:
+        with self._catalog.connection() as connection:
+            yield from connection.execute(select(CatalogFilePath)).scalars()
 
     def get_all_refs(self, file_hash: FileHash) -> list[FileRef]:
         with self._catalog.connection() as connection:

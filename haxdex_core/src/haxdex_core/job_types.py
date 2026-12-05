@@ -5,9 +5,10 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
 from types import get_original_bases
-from typing import Any, ClassVar, Iterator, get_args, get_origin
+from typing import Annotated, Any, ClassVar, Iterator, get_args, get_origin
 
-from pydantic import BaseModel
+from beartype import beartype
+from pydantic import BaseModel, BeforeValidator, PlainSerializer, WithJsonSchema
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
@@ -222,6 +223,9 @@ class BaseIndexer[
     def get_type_map(cls) -> dict[str, type[BaseIndexer]]:
         return _build_type_map(cls.get_types(), "indexer")
 
+    def get_table_type(self) -> type[TableT]:
+        return self.table_type
+
     def __init__(
         self,
         database: IndexerStore,
@@ -269,3 +273,57 @@ class BaseIndexer[
 
     def get_result_schema(self) -> MetaData:
         return self.table_type.metadata
+
+
+type BaseIndexerOrInstance = type[BaseIndexer] | BaseIndexer
+
+
+def normalize_indexer_ref(value: BaseIndexerOrInstance) -> type[BaseIndexer]:
+    if isinstance(value, type):
+        return value
+
+    else:
+        return type(value)
+
+
+@beartype
+def _deserialize_indexer_type(value: object) -> object:
+    match value:
+        case str():
+            indexers = BaseIndexer.get_type_map()
+            if value not in indexers:
+                raise ValueError(
+                    f"Cannot deserialize indexer key {value!r}: no registered "
+                    f"indexer matches it. Expected one of {sorted(indexers)}; "
+                    "register the indexer before loading this model."
+                )
+
+            return indexers[value]
+
+        case _:
+            return value
+
+
+@beartype
+def _serialize_indexer_type(value: type[BaseIndexer]) -> str:
+    for name, indexer in BaseIndexer.get_type_map().items():
+        if indexer is value:
+            return name
+
+    raise ValueError(
+        f"Cannot serialize indexer {value.__module__}.{value.__qualname__}: "
+        "it is absent from BaseIndexer.get_type_map(). "
+        "Register the indexer before serializing this model."
+    )
+
+
+type BaseIndexerTypeModel = Annotated[
+    type[BaseIndexer],
+    BeforeValidator(_deserialize_indexer_type),
+    PlainSerializer(
+        _serialize_indexer_type,
+        return_type=str,
+        when_used="json",
+    ),
+    WithJsonSchema({"type": "string"}),
+]

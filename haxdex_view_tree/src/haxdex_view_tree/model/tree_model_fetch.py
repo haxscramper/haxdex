@@ -6,10 +6,8 @@ from pathlib import Path
 
 from haxdex_core.db import CatalogFilePath, CatalogRoot, IndexDatabase
 from haxdex_core.file_iteration import RootFilter, match_root
-from haxdex_core.job_types import BaseIndexer, RunContext
-from haxdex_core.types import FileHash
+from haxdex_core.job_types import RunContext
 from loguru import logger
-from pydantic import BaseModel
 from sqlalchemy import select
 
 FILE_PATHS_QUERY = (
@@ -87,39 +85,3 @@ def fetch_file_paths(
 ) -> list[FilePathRow]:
     with ctx.trace_scope("fetch file paths"):
         return fetch_file_paths_impl(db, root_filters)
-
-
-def fetch_indexer_assets(
-    ctx: RunContext,
-    db: IndexDatabase,
-    hashes: Sequence[str],
-    indexers: Sequence[BaseIndexer],
-) -> dict[str, dict[str, BaseModel]]:
-    assets_by_hash: dict[str, dict[str, BaseModel]] = {
-        file_hash: {} for file_hash in hashes
-    }
-    hash_objs = [FileHash(hash=file_hash) for file_hash in hashes]
-
-    with ctx.trace_scope("fetch indexer results"):
-        for indexer in indexers:
-            available_hashes = [
-                file_hash
-                for file_hash in hash_objs
-                if db.has_indexer_result(file_hash, indexer.get_name())
-            ]
-
-            if not available_hashes:
-                continue
-
-            with ctx.trace_scope(
-                "batch indexer",
-                asset_name=indexer.get_name(),
-                file_count=len(available_hashes),
-            ):
-                results = db.get_indexer_result_batch(list(available_hashes), indexer)
-
-            for file_hash, result in zip(available_hashes, results, strict=True):
-                if result is not None:
-                    assets_by_hash[file_hash.hash][indexer.get_name()] = result
-
-    return assets_by_hash

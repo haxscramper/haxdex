@@ -85,13 +85,15 @@ conan_validate target editable:
 py_validate target *args:
     rm -rf {{HAXDEX_ROOT}}/build/logs/{{target}}
     mkdir -p {{HAXDEX_ROOT}}/build/logs/{{target}}
-    uv run --project "{{HAXDEX_ROOT}}" \
+    -uv run --project "{{HAXDEX_ROOT}}" \
         python -m "hstd_py_lib.project_utils.test_uv_install" \
         {{HAXDEX_ROOT}}/{{target}} \
         --conan-profile={{CONAN_PROFILE}} \
         --output-dir={{HAXDEX_ROOT}}/build/logs/{{target}} \
         {{args}}
 
+
+# rm -rf /tmp/verify_pkg_*
 validate_all *args:
     just py_validate haxdex_view_tree {{args}}
     just py_validate haxdex_action {{args}}

@@ -2,6 +2,7 @@ import enum
 
 from beartype import beartype
 from beartype.typing import Any, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
@@ -93,7 +94,7 @@ class VideoConvertColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         if not args.is_directory and FFProbeIndexer.get_name() in assets:

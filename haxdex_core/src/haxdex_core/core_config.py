@@ -11,6 +11,7 @@ from haxdex_core.file_iteration import DirConfig
 from haxdex_core.job_types import (
     BaseIndexer,
     BaseIndexerConfig,
+    BaseIndexerTypeModel,
     BaseResource,
     BaseResourceConfig,
 )
@@ -129,7 +130,7 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
 
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
-    indexer_types: list[type[BaseIndexer]] = Field(
+    indexer_types: list[BaseIndexerTypeModel] = Field(
         default_factory=lambda: list(BaseIndexer.get_types()),
         exclude=True,
         description="List of all types the indexer service can handle",
@@ -141,16 +142,18 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
         description="List of all resources the service can create",
     )
 
-    indexer_configs: dict[type[BaseIndexer], BaseIndexerConfig] = Field(
+    indexer_configs: dict[BaseIndexerTypeModel, BaseIndexerConfig] = Field(
         default_factory=dict,
         exclude=True,
         description="Configuration objects for a subset of known indexers",
     )
+
     resource_configs: dict[type[BaseResource], BaseResourceConfig] = Field(
         default_factory=dict,
         exclude=True,
         description="Configuration objects for a subset of known resources",
     )
+
     perf_trace_file: OutputFile | None = None
 
     # exactly one of these must be set

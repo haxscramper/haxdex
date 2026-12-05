@@ -1,5 +1,7 @@
 from beartype import beartype
 from beartype.typing import Any, cast
+from haxdex_core.db_utils import IndexerToResultMap
+from haxdex_core.job_types import BaseIndexerTypeModel
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
     FileTreeInitArgs,
@@ -13,7 +15,7 @@ from haxdex.gui.common.qt_model_roles import CustomModelRole
 
 class TrivialEntryData(BaseModel, extra="forbid"):
     is_directory: bool
-    assets: list[str]
+    assets: list[BaseIndexerTypeModel]
     root: str
     root_relative: str
     # hash: Optional[str]
@@ -27,13 +29,13 @@ class TrivialDataColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> BaseModel:
         return TrivialEntryData(
             is_directory=args.is_directory,
             # hash=hash.hash if hash else None,
-            assets=list(sorted(assets.keys())),
+            assets=sorted(assets.keys(), key=lambda it: it.get_name()),
             root=args.root,
             root_relative=args.relative,
         )

@@ -8,6 +8,7 @@ from haxdex_action.action_video_convert import (
     VideoConvertAction,
     VideoConvertActionHandler,
 )
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
     FileTreeInitArgs,
@@ -38,7 +39,7 @@ class KnownActionColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         path = args.path.resolve().absolute()

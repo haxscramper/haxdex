@@ -23,17 +23,7 @@ from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.pool import StaticPool
 
 from haxdex_core.job_type_protocols import BaseIndexerProtocol
-from haxdex_core.types import FileHash, FileRef
-
-
-def get_file_hash(ref: FileHash | FileRef | str) -> str:
-    if isinstance(ref, str):
-        return ref
-
-    if isinstance(ref, FileHash):
-        return ref.hash
-
-    return ref.hash.hash
+from haxdex_core.types import AnyFileRef, get_file_hash
 
 
 class IndexerStore:
@@ -103,7 +93,7 @@ class IndexerStore:
         with self._lock, self._engine.begin() as connection:
             yield connection
 
-    def has_file(self, ref: FileHash | FileRef | str) -> bool:
+    def has_file(self, ref: AnyFileRef) -> bool:
         statement = (
             select(self.hash_column)
             .where(self.hash_column == get_file_hash(ref))
@@ -120,7 +110,7 @@ class IndexerStore:
     def get_select_for_hash_list[T](
         self,
         target: type[T],
-        hashes: Optional[Sequence[FileHash | FileRef | str]] = None,
+        hashes: Optional[Sequence[AnyFileRef]] = None,
     ) -> Iterator[T]:
         """
         Iterate over the main table in the indexed DB, optioally filtering

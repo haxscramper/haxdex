@@ -1,5 +1,6 @@
 from beartype import beartype
 from beartype.typing import Any, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_core.utils import OrmValue
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer, FFProbeInfo
 from haxdex_view_tree.columns.file_tree_column import (
@@ -37,7 +38,7 @@ class VideoFramerateColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         if FFProbeIndexer.get_name() in assets:

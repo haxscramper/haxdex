@@ -4,6 +4,7 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Any, ClassVar, Optional, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_core.types import FileHash
 from hstd_py_qt.file_view.column_model import ColumnSpec
 from pydantic import BaseModel, Field
@@ -49,7 +50,7 @@ class FileTreeColumnSpec(ColumnSpec, ABC):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         "Extract subset of data from assets to the column"

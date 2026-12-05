@@ -75,7 +75,7 @@ class IndexRuntime:
             if indexer_type in self._indexer_instances:
                 raise ValueError(f"Duplicate indexer type: {indexer_type.__qualname__}")
 
-            if db.get_indexer_database(indexer.get_name()) is not indexer.database:
+            if db.get_indexer_database(indexer) is not indexer.database:
                 raise ValueError(
                     f"Indexer {indexer.get_name()!r} uses an unmanaged database"
                 )

@@ -5,6 +5,7 @@ from typing import Optional
 import pybktree
 from beartype import beartype
 from beartype.typing import Any, cast
+from haxdex_core.db_utils import IndexerToResultMap
 from haxdex_read_media.indexers.image_hash import (
     ImageHashIndexer,
     ImageHashIndexerResult,
@@ -80,7 +81,7 @@ class ImageHashColumnSpec(FileTreeColumnSpec):
     def initColumnData(
         self,
         args: FileTreeInitArgs,
-        assets: dict[str, BaseModel],
+        assets: IndexerToResultMap,
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
         if args.is_directory:

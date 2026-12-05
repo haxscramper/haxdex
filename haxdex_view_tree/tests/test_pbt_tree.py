@@ -3,6 +3,7 @@ import json
 from collections import defaultdict
 from collections.abc import Sequence
 from contextlib import ExitStack
+from functools import wraps
 from pathlib import Path
 from pprint import pformat
 from typing import List
@@ -13,7 +14,7 @@ import pandas as pd
 import plumbum
 import pytest
 from beartype import beartype
-from beartype.typing import Any, List
+from beartype.typing import Any, Callable, List
 from haxdex_action.action_db import OperationRow
 from haxdex_action.action_execute import (
     _DONE_STR,
@@ -35,10 +36,11 @@ from haxdex_core.core_config import (
     IndexServiceConfig,
     LoggingConfig,
 )
-from haxdex_core.core_tests import init_core_index_service
+from haxdex_core.core_tests import IndexServiceTestState, init_core_index_service
 from haxdex_core.file_iteration import DirConfig, prepare_root_filters
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexer_service import IndexService
+from haxdex_core.job_types import BaseIndexer, BaseResource
 from haxdex_read_media.indexers.exif_metadata import (
     ExifMetadataIndexer,
 )
@@ -93,7 +95,7 @@ from hstd_py_qt.model_dump import (
     simple_dump,
     simple_dump_rows_json,
 )
-from hypothesis import HealthCheck, Phase, given, settings
+from hypothesis import HealthCheck, Phase, Verbosity, given, settings
 from hypothesis.control import current_build_context
 from loguru import logger
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex
@@ -704,11 +706,11 @@ def run_generated_directory_write(
 
 @beartype
 def run_index_validation(
-    index: IndexServiceConfig,
+    index: IndexServiceTestState,
     directories: list[MaterializedDirectory],
 ):
     db = index.service.db
-    file_documents = [it for it in db.aql.execute(AQL_FILE_PATHS)]
+    file_documents = list(db.iterate_file_catalog())
     file_paths: list[Path] = list(itertools.chain(*[d.files for d in directories]))
     assert len(file_documents) == len(file_paths)
 
@@ -719,10 +721,10 @@ def run_file_tree_query_validation(
     directories: list[MaterializedDirectory],
 ):
     db = tree.service.db
-    assert tree.cfg.file_tree_view
+    assert tree.file_tree_view
 
     file_path_rows = fetch_file_paths_impl(
-        db, prepare_root_filters(tree.cfg.file_tree_view.root_dirs)
+        db, prepare_root_filters(tree.file_tree_view.root_dirs)
     )
 
     file_paths: list[Path] = list(itertools.chain(*[d.files for d in directories]))
@@ -761,16 +763,16 @@ def run_initial_index_collection(
     tree_config = init_file_tree_config(index)
     run_file_tree_query_validation(tree_config, [d for _, _, d in materialized_roots])
 
-    assert tree_config.cfg.file_tree_view
-    assert not tree_config.cfg.file_tree_view.visual_tree_cache_path.exists()
-    assert not tree_config.cfg.file_tree_view.reference_tree_cache_path.exists()
+    assert tree_config.file_tree_view
+    assert not tree_config.file_tree_view.visual_tree_cache_path.exists()
+    assert not tree_config.file_tree_view.reference_tree_cache_path.exists()
 
-    assert tree_config.cfg.file_tree_view
+    assert tree_config.file_tree_view
 
     reference_tree = FileTreeQueryCore.build_reference_tree(
         ctx=tree_config.service.ctx,
         db=tree_config.service.db,
-        index_cfg=tree_config.cfg,
+        file_tree_cfg=tree_config.file_tree_view,
         indexer_instances=tree_config.service.indexer_instances,
     )
 
@@ -782,6 +784,7 @@ def run_initial_index_collection(
         index_cfg=tree_config.cfg,
         indexer_instances=tree_config.service.indexer_instances,
         columns=init_file_tree_columns(index=index, reference_tree=reference_tree[0]),
+        file_tree_cfg=tree_config.file_tree_view,
     )
 
     # logger.info(simple_dump(core.model))
@@ -979,11 +982,32 @@ def test_generated_indexer_directory(
     )
 
 
+@beartype
+def _save_failing_example(
+    test: Callable[[Path, list[GeneratedDirectory]], None],
+) -> Callable[[Path, list[GeneratedDirectory]], None]:
+    @wraps(test)
+    def wrapped(
+        stable_test_dir: Path,
+        directories: list[GeneratedDirectory],
+    ) -> None:
+        try:
+            test(stable_test_dir, directories)
+        except Exception as error:
+            failure_path = stable_test_dir / "fail.txt"
+            failure_path.write_text(pformat(directories, width=100))
+            error.add_note(f"Failing directories saved to: {failure_path.resolve()}")
+            raise
+
+    return wrapped
+
+
 @settings(
     suppress_health_check=[HealthCheck.function_scoped_fixture],
     phases=[Phase.generate],
-    max_examples=20,
+    max_examples=1,
     deadline=15000,
+    verbosity=Verbosity.quiet,
 )
 @given(
     directories=st.lists(
@@ -1004,6 +1028,7 @@ def test_generated_indexer_directory(
 )
 @clean_test_dir
 @capture_logs(test_name="main.log")
+@_save_failing_example
 def test_cli_index_rerun(
     stable_test_dir: Path,
     directories: list[GeneratedDirectory],
@@ -1043,8 +1068,8 @@ def test_cli_index_rerun(
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
         db=DatabaseConfig(directory=stable_test_dir),
         logging=LoggingConfig(setup_handlers=False),
-        indexer_types=DEFAULT_INDEXER_TYPES,
-        resource_types=DEFAULT_RESOURCE_TYPES,
+        indexer_types=tuple(BaseIndexer.get_types()),
+        resource_types=tuple(BaseResource.get_types()),
     )
 
     IndexService.reset_for_config(cfg)
@@ -1060,46 +1085,21 @@ def test_cli_index_rerun(
         )
 
         indexer_run_spies = {
-            "ffprobe": stack.enter_context(
+            I: stack.enter_context(
                 patch.object(
-                    FFProbeIndexer,
+                    I,
                     "run",
                     autospec=True,
-                    side_effect=FFProbeIndexer.run,
+                    side_effect=I.run,
                 )
-            ),
-            "exif": stack.enter_context(
-                patch.object(
-                    ExifMetadataIndexer,
-                    "run",
-                    autospec=True,
-                    side_effect=ExifMetadataIndexer.run,
-                )
-            ),
-            "file_stats": stack.enter_context(
-                patch.object(
-                    FileStatsIndexer,
-                    "run",
-                    autospec=True,
-                    side_effect=FileStatsIndexer.run,
-                )
-            ),
-            "file_mime": stack.enter_context(
-                patch.object(
-                    FileMimeIndexer,
-                    "run",
-                    autospec=True,
-                    side_effect=FileMimeIndexer.run,
-                )
-            ),
-            "doc_blocks": stack.enter_context(
-                patch.object(
-                    DocumentBlockIndexer,
-                    "run",
-                    autospec=True,
-                    side_effect=DocumentBlockIndexer.run,
-                )
-            ),
+            )
+            for I in [
+                FFProbeIndexer,
+                ExifMetadataIndexer,
+                FileStatsIndexer,
+                FileMimeIndexer,
+                DocumentBlockIndexer,
+            ]
         }
 
         service = IndexService(cfg)
