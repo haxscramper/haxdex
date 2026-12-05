@@ -5,7 +5,12 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from loguru import logger
 from sqlalchemy import ARRAY, BigInteger, ForeignKey, MetaData, String, insert, select
@@ -131,7 +136,7 @@ def _parse(path: Path) -> _ParsedSafetensor:
     )
 
 
-class SafetensorIndexer(BaseIndexer):
+class SafetensorIndexer(BaseIndexer[Safetensor, BaseIndexerConfig]):
     asset_name = "safetensor"
     result_schema = SAFETENSOR_SCHEMA
 

@@ -5,7 +5,12 @@ from pathlib import Path
 from beartype.typing import Any, cast
 from haxdex_core.database import IndexerStore
 from haxdex_core.db_utils import duck_id_autoincrement
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from sqlalchemy import (
     JSON,
@@ -206,7 +211,7 @@ def _save_fragments[FragmentT: (MyPdfFragment, DoclingFragment)](
     return fragments
 
 
-class PdfIndexer(BaseIndexer):
+class PdfIndexer(BaseIndexer[PdfFile, BaseIndexerConfig]):
     asset_name = "pdf_file"
     result_schema = PDF_SCHEMA
     required_resources = ("pdf_extractor",)

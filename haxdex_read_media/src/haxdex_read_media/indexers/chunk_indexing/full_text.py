@@ -2,7 +2,12 @@ from dataclasses import dataclass
 
 from haxdex_core.database import IndexerStore
 from haxdex_core.db_utils import duck_id_autoincrement
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from loguru import logger
 from pydantic import TypeAdapter
@@ -164,10 +169,9 @@ def _load_document(
         return documents, edges
 
 
-class FullTextIndexer(BaseIndexer):
+class FullTextIndexer(BaseIndexer[FullTextFile, BaseIndexerConfig]):
     asset_name = "full_text"
     result_schema = FULL_TEXT_SCHEMA
-    table = FullTextFile.__table__
     required_assets = ("document_block",)
 
     def run(

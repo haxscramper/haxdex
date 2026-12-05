@@ -60,7 +60,7 @@ def make_indexer(
 
     return TestIndexer(
         database=db.open_indexer(name, metadata),
-        config=TestIndexer.config_model(),
+        config=TestIndexer.config_type(),
     )
 
 

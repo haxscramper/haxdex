@@ -1,7 +1,12 @@
 from datetime import datetime
 
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from sqlalchemy import (
     BigInteger,
@@ -36,7 +41,7 @@ class FileStats(FILE_STATS_BASE):
     )
 
 
-class FileStatsIndexer(BaseIndexer):
+class FileStatsIndexer(BaseIndexer[FileStats, BaseIndexerConfig]):
     asset_name = "file_stats"
     result_schema = FILE_STATS_SCHEMA
 

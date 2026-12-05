@@ -4,7 +4,12 @@ from typing import ClassVar
 
 import plumbum
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from loguru import logger
 from sqlalchemy import select
@@ -15,7 +20,6 @@ from haxdex_read_media.indexers.full_document.from_pandoc import (
     pandoc_to_document,
 )
 from haxdex_read_media.indexers.full_document.full_document_tables import (
-    FULL_DOCUMENT_SCHEMA,
     DocumentFragment,
     DocumentNesting,
     FullDocumentFile,
@@ -77,10 +81,8 @@ def _flatten(
         )
 
 
-class DocumentBlockIndexer(BaseIndexer):
+class DocumentBlockIndexer(BaseIndexer[FullDocumentFile, BaseIndexerConfig]):
     asset_name = "document_block"
-    result_schema = FULL_DOCUMENT_SCHEMA
-    table = FullDocumentFile.__table__
     max_parallel = 8
 
     extension_to_reader: ClassVar[dict[str, str]] = {

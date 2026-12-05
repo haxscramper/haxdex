@@ -715,7 +715,7 @@ def get_image_params(
     return result
 
 
-class ExifMetadataIndexer(BaseIndexer):
+class ExifMetadataIndexer(BaseIndexer[ExifMetadataPromptTag, BaseIndexerConfig]):
     asset_name = "exif_metadata"
     result_schema: ClassVar[MetaData] = EXIF_METADATA_SCHEMA
     max_parallel = 8

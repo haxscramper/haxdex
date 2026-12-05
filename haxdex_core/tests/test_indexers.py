@@ -171,7 +171,7 @@ def test_db_indexer_result_uniqueness(
     ref_a = db.as_ref(root, pa)
     ref_b = db.as_ref(root, pb)
     idx = FileSizeIndexer(
-        config=FileSizeIndexer.config_model(),
+        config=FileSizeIndexer.config_type(),
         database=index_cache_database,
     )
     db.ensure_collections([idx])

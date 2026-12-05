@@ -5,7 +5,12 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from pydantic import BaseModel, Field, model_serializer, model_validator
 from sqlalchemy import JSON, ForeignKey, MetaData, String, select
@@ -348,7 +353,7 @@ def _load_workflow(
     return ComfyWorkflow1_0Object.model_validate(workflow_data)
 
 
-class ComfyInputIndexer(BaseIndexer):
+class ComfyInputIndexer(BaseIndexer[ComfyInput, BaseIndexerConfig]):
     asset_name = "comfy_input"
     result_schema: ClassVar[MetaData] = COMFY_INPUT_SCHEMA
     required_assets = ("exif_metadata",)

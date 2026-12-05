@@ -5,9 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
-from sqlalchemy import ForeignKey, MetaData, String
+from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from haxdex_read_media.indexers.comfy_input_indexer import (
@@ -20,11 +25,9 @@ from haxdex_read_media.indexers.exif_metadata import (
     ExifMetadataIndexer,
 )
 
-GENERATION_PARAMS_SCHEMA = MetaData()
-
 
 class GENERATION_PARAMS_BASE(DeclarativeBase):
-    metadata = GENERATION_PARAMS_SCHEMA
+    pass
 
 
 class GenerationParams(GENERATION_PARAMS_BASE):
@@ -278,10 +281,8 @@ def _extract_exif_generation_params(
     )
 
 
-class GenerationParamsIndexer(BaseIndexer):
+class GenerationParamsIndexer(BaseIndexer[GenerationParams, BaseIndexerConfig]):
     asset_name = "generation_params"
-    result_schema = GENERATION_PARAMS_SCHEMA
-    table = GenerationParams.__table__
     required_assets = (
         ExifMetadataIndexer.asset_name,
         ComfyInputIndexer.asset_name,

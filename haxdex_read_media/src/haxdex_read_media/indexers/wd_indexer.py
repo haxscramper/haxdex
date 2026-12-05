@@ -2,54 +2,61 @@ from pathlib import Path
 from typing import cast
 
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from loguru import logger
 from sqlalchemy import (
-    Column,
     Float,
     ForeignKey,
     Integer,
-    MetaData,
     String,
-    Table,
     select,
 )
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from haxdex_read_media.resources.wd_tagger import WdTagger
 
-wd_tags_schema = MetaData()
 
-wd_tags = Table(
-    "wd_tags",
-    wd_tags_schema,
-    Column("file_hash", String(64), primary_key=True),
-)
+class WdTagsBase(DeclarativeBase):
+    pass
 
-wd_tag_entries = Table(
-    "wd_tag_entries",
-    wd_tags_schema,
-    Column(
-        "file_hash",
-        String(64),
-        ForeignKey("wd_tags.file_hash"),
+
+class WdTags(WdTagsBase):
+    __tablename__ = "wd_tags"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
         primary_key=True,
-    ),
-    Column(
-        "position",
+        autoincrement=True,
+    )
+    file_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class WdTagEntry(WdTagsBase):
+    __tablename__ = "wd_tag_entries"
+
+    wd_tags_id: Mapped[int] = mapped_column(
+        ForeignKey("wd_tags.id"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    position: Mapped[int] = mapped_column(
         Integer,
         primary_key=True,
         autoincrement=False,
-    ),
-    Column("category", String, nullable=False),
-    Column("name", String, nullable=False),
-    Column("probability", Float, nullable=False),
-)
+    )
+    category: Mapped[str] = mapped_column(String)
+    name: Mapped[str] = mapped_column(String)
+    probability: Mapped[float] = mapped_column(Float)
 
 
-class WdTagIndexer(BaseIndexer):
+class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
     asset_name = "wd_tags"
-    result_schema = wd_tags_schema
     required_resources = ("wd_tagger",)
 
     def can_run(self, path: Path) -> bool:
@@ -73,26 +80,30 @@ class WdTagIndexer(BaseIndexer):
         tagger = cast(WdTagger, resources["wd_tagger"])
         tags = tagger.tag_image(ctx, path)
 
-        rows = [
-            {
-                "file_hash": file_hash,
-                "position": position,
-                "category": tag.category,
-                "name": tag.name,
-                "probability": tag.probability,
-            }
-            for position, tag in enumerate(tags)
-        ]
-
         with self.database.transaction() as connection:
             existing = connection.execute(
-                select(wd_tags.c.file_hash).where(wd_tags.c.file_hash == file_hash)
+                select(WdTags.id).where(WdTags.file_hash == file_hash)
             ).first()
 
             if existing is not None:
                 return
 
-            connection.execute(wd_tags.insert().values(file_hash=file_hash))
+            wd_tags_id = connection.execute(
+                WdTags.__table__.insert()
+                .values(file_hash=file_hash)
+                .returning(WdTags.id)
+            ).scalar_one()
+
+            rows = [
+                {
+                    "wd_tags_id": wd_tags_id,
+                    "position": position,
+                    "category": tag.category,
+                    "name": tag.name,
+                    "probability": tag.probability,
+                }
+                for position, tag in enumerate(tags)
+            ]
 
             if rows:
-                connection.execute(wd_tag_entries.insert(), rows)
+                connection.execute(WdTagEntry.__table__.insert(), rows)

@@ -50,9 +50,8 @@ class PdfExtractorConfig(BaseResourceConfig, extra="forbid"):
     request_timeout: int = 600
 
 
-class PdfExtractor(BaseResource):
+class PdfExtractor(BaseResource[PdfExtractorResult, PdfExtractorConfig]):
     resource_key = "pdf_extractor"
-    config_model = PdfExtractorConfig
 
     def __init__(self, config: PdfExtractorConfig) -> None:
         self.mypdf_extractor = MyPDFExtractor()

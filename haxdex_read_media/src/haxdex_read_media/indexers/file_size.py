@@ -1,5 +1,10 @@
 from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
 from haxdex_core.types import IndexerRequest
 from sqlalchemy import BigInteger, MetaData, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -18,10 +23,8 @@ class FileSize(FILE_SIZE_BASE):
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
-class FileSizeIndexer(BaseIndexer):
+class FileSizeIndexer(BaseIndexer[FileSize, BaseIndexerConfig]):
     asset_name = "file_size"
-    result_schema = FILE_SIZE_SCHEMA
-    table = FileSize.__table__
 
     def run(
         self,

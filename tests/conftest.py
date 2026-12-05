@@ -90,10 +90,10 @@ def runtime(
     rt = IndexRuntime(
         ctx=ctx,
         db=db,
-        resource_types=[t(config=t.config_model()) for t in DEFAULT_RESOURCE_TYPES]
-        + [MockFlmServerResource(config=MockFlmServerResource.config_model())],
+        resource_types=[t(config=t.config_type()) for t in DEFAULT_RESOURCE_TYPES]
+        + [MockFlmServerResource(config=MockFlmServerResource.config_type())],
         indexer_types=[
-            t(config=t.config_model(), database=index_cache_database)
+            t(config=t.config_type(), database=index_cache_database)
             for t in DEFAULT_INDEXER_TYPES
         ],
     )

@@ -8,8 +8,7 @@ import flax
 import jax
 import numpy as np
 import pandas as pd
-from beartype.typing import ClassVar
-from haxdex_core.job_types import BaseResource, BaseResourceConfig
+from haxdex_core.job_types import BaseResource, BaseResourceConfig, RunContext
 from haxdex_core.utils import get_xdg_cache_dir
 from huggingface_hub import hf_hub_download
 from PIL import Image
@@ -114,11 +113,8 @@ class WdTaggerConfig(BaseResourceConfig):
     )
 
 
-class WdTagger(BaseResource):
+class WdTagger(BaseResource[WdTaggerResult, WdTaggerConfig]):
     resource_key = "wd_tagger"
-    config_model: ClassVar[type] = WdTaggerConfig
-
-    config: WdTaggerConfig
 
     def __init__(self, config: WdTaggerConfig):
         super().__init__(config=config)

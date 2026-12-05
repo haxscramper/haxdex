@@ -113,7 +113,7 @@ def run_ffprobe(path: Path, file_hash: str) -> FFProbeInfo:
     )
 
 
-class FFProbeIndexer(BaseIndexer):
+class FFProbeIndexer(BaseIndexer[FFProbeInfo, BaseIndexerConfig]):
     asset_name = "ffprobe"
     result_schema: ClassVar[MetaData] = ffprobe_schema
 

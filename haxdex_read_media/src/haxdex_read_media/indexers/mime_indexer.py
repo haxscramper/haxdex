@@ -55,10 +55,9 @@ def _set_name_max(magic_instance: Magic, value: int) -> None:
     )
 
 
-class FileMimeIndexer(BaseIndexer):
+class FileMimeIndexer(BaseIndexer[FileMime, BaseIndexerConfig]):
     asset_name = FileMime.__tablename__
     result_schema = FILE_MIME_SCHEMA
-    table = FileMime.__table__
 
     def __init__(
         self,

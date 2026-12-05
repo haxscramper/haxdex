@@ -39,7 +39,7 @@ class FlmServerResourceConfig(BaseResourceConfig, extra="forbid"):
     startup_timeout_sec: float = 20.0
 
 
-class FlmServerResource(BaseResource):
+class FlmServerResource(BaseResource[FlmResponse, FlmServerResourceConfig]):
     resource_key = "flm_server"
     config_model = FlmServerResourceConfig
     config: FlmServerResourceConfig

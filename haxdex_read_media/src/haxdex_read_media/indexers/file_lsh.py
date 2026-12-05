@@ -8,14 +8,12 @@ from haxdex_core.job_types import (
 )
 from haxdex_core.types import IndexerRequest
 from pydantic import Field
-from sqlalchemy import Integer, LargeBinary, MetaData, String, insert, select
+from sqlalchemy import Integer, LargeBinary, String, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-FILE_LSH_SCHEMA = MetaData()
 
 
 class FILE_LSH_BASE(DeclarativeBase):
-    metadata = FILE_LSH_SCHEMA
+    pass
 
 
 class FileLshSignature(FILE_LSH_BASE):
@@ -40,11 +38,8 @@ class FileLshIndexerConfig(BaseIndexerConfig, extra="forbid"):
     )
 
 
-class FileLshIndexer(BaseIndexer):
+class FileLshIndexer(BaseIndexer[FileLshSignature, FileLshIndexerConfig]):
     asset_name = "file_lsh"
-    result_schema = FILE_LSH_SCHEMA
-    config_model = FileLshIndexerConfig
-
     config: FileLshIndexerConfig
 
     def run(
