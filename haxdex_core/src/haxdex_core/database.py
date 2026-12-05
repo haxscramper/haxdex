@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.pool import StaticPool
 
+from haxdex_core.job_type_protocols import BaseIndexerProtocol
 from haxdex_core.types import FileHash, FileRef
 
 
@@ -39,14 +40,14 @@ class IndexerStore:
     def __init__(
         self,
         path: Path,
-        name: str,
-        table_type: type[DeclarativeBase],
+        indexer_type: type[BaseIndexerProtocol],
         reset_db: bool,
     ) -> None:
+        name = indexer_type.get_name()
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
             raise ValueError(f"Invalid indexer store name: {name!r}")
 
-        table = table_type.__table__
+        table = indexer_type.table_type.__table__
         columns = list(table.columns)
         if not columns:
             raise ValueError(f"Table {table.name!r} must contain a hash column")
@@ -62,8 +63,10 @@ class IndexerStore:
             raise ValueError(f"The first column of {table.name!r} must be non-nullable")
 
         self.path = path.expanduser().absolute()
+        self.indexer_type = indexer_type
         self.name = name
-        self.result_schema = table_type.metadata
+        self.table_type: type[DeclarativeBase] = indexer_type.table_type
+        self.result_schema = indexer_type.table_type.metadata
         self.main_table: Table = table
         self.hash_column = hash_column
 

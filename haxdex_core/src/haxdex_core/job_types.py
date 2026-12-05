@@ -234,23 +234,11 @@ class BaseIndexer[
                 f"got {type(config).__qualname__}"
             )
 
-        if database.name != self.get_name():
+        if database.indexer_type is not type(self):
             raise ValueError(
-                f"Database {database.name!r} cannot be used by "
-                f"indexer {self.get_name()!r}"
-            )
-
-        if database.main_table is not self.table_type.__table__:
-            raise ValueError(
-                f"Indexer {self.get_name()!r} expects main table "
-                f"{self.table_type.__tablename__!r}, "
-                f"got {database.main_table.name!r}"
-            )
-
-        if database.result_schema is not self.get_result_schema():
-            raise ValueError(
-                f"Indexer {self.get_name()!r} and its database must share "
-                f"the MetaData instance from {self.table_type.__qualname__}.metadata"
+                f"Database for {database.indexer_type.__module__}."
+                f"{database.indexer_type.__qualname__} cannot be used by "
+                f"indexer {type(self).__module__}.{type(self).__qualname__}"
             )
 
         if self.max_parallel < 1:

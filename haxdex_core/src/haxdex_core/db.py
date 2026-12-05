@@ -10,6 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from haxdex_core.database import IndexerStore
 from haxdex_core.hash_cache import HashCache
+from haxdex_core.job_type_protocols import BaseIndexerProtocol
 from haxdex_core.types import FileHash, FileRef, RootRef
 
 
@@ -40,6 +41,16 @@ class CatalogFilePath(CatalogBase):
     name: Mapped[str] = mapped_column(String, nullable=False)
 
 
+class _CatalogStoreType:
+    """Store source for the catalog, which is not a plugin indexer."""
+
+    table_type = CatalogFile
+
+    @classmethod
+    def get_name(cls) -> str:
+        return "catalog"
+
+
 class IndexDatabase:
     def __init__(self, directory: Path, hash_cache: HashCache) -> None:
         self.directory = directory.expanduser().absolute()
@@ -50,8 +61,7 @@ class IndexDatabase:
 
         self._catalog = IndexerStore(
             path=self.directory / "catalog.duckdb",
-            name="catalog",
-            table_type=CatalogFile,
+            indexer_type=_CatalogStoreType,
             reset_db=False,
         )
 
@@ -66,24 +76,24 @@ class IndexDatabase:
 
     def open_indexer(
         self,
-        name: str,
-        table_type: type[DeclarativeBase],
+        indexer_type: type[BaseIndexerProtocol],
         reset_db: bool = False,
     ) -> IndexerStore:
+        name = indexer_type.get_name()
         existing = self._indexer_databases.get(name)
         if existing is not None:
-            if existing.main_table is not table_type.__table__:
+            if existing.indexer_type is not indexer_type:
                 raise ValueError(
-                    f"Indexer {name!r} is already open with table "
-                    f"{existing.main_table.name!r}, "
-                    f"got {table_type.__tablename__!r}"
+                    f"Indexer {name!r} is already open as "
+                    f"{existing.indexer_type.__module__}."
+                    f"{existing.indexer_type.__qualname__}, got "
+                    f"{indexer_type.__module__}.{indexer_type.__qualname__}"
                 )
             return existing
 
         database = IndexerStore(
             path=self.directory / "indexers" / f"{name}.duckdb",
-            name=name,
-            table_type=table_type,
+            indexer_type=indexer_type,
             reset_db=reset_db,
         )
         logger.info(f"Opening indexer {name} to {database.path}")

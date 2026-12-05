@@ -85,8 +85,7 @@ class IndexService:
                     continue
 
                 database = self.db.open_indexer(
-                    name=indexer_type.get_name(),
-                    table_type=indexer_type.table_type,
+                    indexer_type=indexer_type,
                     reset_db=cfg.indexer_configs[indexer_type].reset_db,
                 )
 
