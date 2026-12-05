@@ -5,18 +5,22 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from beartype.typing import Iterator
+from beartype.typing import Iterator, Optional, Sequence
 from hstd_py_lib.script_logging import ExceptionContextNote
 from loguru import logger
 from sqlalchemy import (
+    ARRAY,
     URL,
     Connection,
     MetaData,
     String,
     Table,
+    bindparam,
     create_engine,
+    func,
     select,
 )
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from haxdex_core.types import FileHash, FileRef
@@ -114,3 +118,33 @@ class IndexerStore:
     def close(self) -> None:
         with self._lock:
             self._engine.dispose()
+
+    def get_select_for_hash_list[T](
+        self,
+        target: type[T],
+        hashes: Optional[Sequence[FileHash | FileRef | str]] = None,
+    ) -> Iterator[T]:
+        """
+        Iterate over the main table in the indexed DB, optioally filtering
+        it for a subset of target hashes.
+        """
+        if hashes is not None and len(hashes) == 0:
+            return
+
+        statement = select(target)
+
+        if hashes is not None:
+            hash_parameter = bindparam(
+                "hashes",
+                value=[get_file_hash(ref) for ref in hashes],
+                type_=ARRAY(String()),
+            )
+            statement = statement.where(
+                self.hash_column.in_(select(func.unnest(hash_parameter)))
+            )
+
+        with Session(bind=self._engine) as session:
+            yield from session.scalars(
+                statement,
+                execution_options={"yield_per": 1000},
+            )

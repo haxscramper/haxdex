@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Self
 
 from loguru import logger
-from sqlalchemy import MetaData, String, and_, select
+from sqlalchemy import Connection, MetaData, String, and_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from haxdex_core.database import IndexerStore
@@ -90,12 +91,12 @@ class IndexDatabase:
     def get_indexer_database(self, asset_name: str) -> IndexerStore:
         return self._indexer_databases[asset_name]
 
-    def has_indexer_result(
-        self,
-        ref: FileHash | FileRef,
-        indexer: str,
-    ) -> bool:
+    def has_indexer_result(self, ref: FileHash | FileRef, indexer: str) -> bool:
         return self.get_indexer_database(indexer).has_file(ref)
+
+    def get_indexer_connection(self, asset_name: str) -> Iterator[Connection]:
+        with self.get_indexer_database(asset_name).connection() as connection:
+            yield connection
 
     def add_root(self, name: str, root: Path) -> RootRef:
         root = root.expanduser().absolute()

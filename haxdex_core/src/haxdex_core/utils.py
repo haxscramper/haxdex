@@ -4,12 +4,24 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
 from beartype import beartype
 from beartype.typing import Any, Callable, Literal, Optional, Set
 from platformdirs import user_cache_dir
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    GetCoreSchemaHandler,
+    GetPydanticSchema,
+    PlainSerializer,
+    WithJsonSchema,
+    create_model,
+)
+from pydantic_core import CoreSchema
 from PyQt6.QtCore import QLoggingCategory
-from sqlalchemy import URL, Engine, create_engine
+from sqlalchemy import URL, Engine, create_engine, inspect
+from sqlalchemy.orm import DeclarativeBase
 
 
 def get_xdg_cache_dir(target: list[str]) -> Path:
@@ -290,3 +302,47 @@ def create_cache_engine(cache_path: Path) -> Engine:
         URL.create("sqlite+pysqlite", database=str(cache_path)),
         hide_parameters=True,
     )
+
+
+def _pydantic_from_orm(
+    orm_type: type[DeclarativeBase],
+) -> type[BaseModel]:
+    fields: dict[str, Any] = {}
+
+    for attribute in inspect(orm_type).column_attrs:
+        column = attribute.columns[0]
+        annotation = column.type.python_type
+
+        if column.nullable:
+            annotation = annotation | None
+
+        fields[attribute.key] = (annotation, ...)
+
+    return create_model(
+        f"{orm_type.__name__}Data",
+        __config__=ConfigDict(from_attributes=True),
+        **fields,
+    )
+
+
+def _orm_schema(
+    orm_type: type[DeclarativeBase],
+    handler: GetCoreSchemaHandler,
+) -> CoreSchema:
+    payload = _pydantic_from_orm(orm_type)
+
+    return handler.generate_schema(
+        Annotated[
+            orm_type,
+            PlainSerializer(
+                payload.model_validate,
+                return_type=payload,
+                when_used="json",
+            ),
+            WithJsonSchema(payload.model_json_schema()),
+        ]
+    )
+
+
+type OrmValue[T] = Annotated[T, GetPydanticSchema(_orm_schema)]
+"Wrap SQLAlchemy ORM objects when used in the pydantic models"

@@ -1,5 +1,6 @@
 from beartype import beartype
 from beartype.typing import Any, Optional, cast
+from haxdex_core.utils import OrmValue
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer, FFProbeInfo
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
@@ -14,7 +15,7 @@ from haxdex.gui.common.qt_model_roles import CustomModelRole
 
 class VideoFramerateData(BaseModel, extra="forbid"):
     model_config = ConfigDict(arbitrary_types_allowed=True)
-    probe: FFProbeInfo
+    probe: OrmValue[FFProbeInfo]
 
 
 @beartype
