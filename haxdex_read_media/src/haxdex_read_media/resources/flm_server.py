@@ -40,8 +40,6 @@ class FlmServerResourceConfig(BaseResourceConfig, extra="forbid"):
 
 
 class FlmServerResource(BaseResource[FlmResponse, FlmServerResourceConfig]):
-    resource_key = "flm_server"
-    config_model = FlmServerResourceConfig
     config: FlmServerResourceConfig
 
     def __init__(self, config: FlmServerResourceConfig) -> None:
@@ -166,7 +164,7 @@ class FlmServerResource(BaseResource[FlmResponse, FlmServerResourceConfig]):
         self,
         ctx: RunContext,
         request: FlmRequest,
-        resources: dict[str, BaseResource],
+        resources: dict[type[BaseResource], BaseResource],
     ) -> FlmResponse:
         self._ensure_server_running()
 

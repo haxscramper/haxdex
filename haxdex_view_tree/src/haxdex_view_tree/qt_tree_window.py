@@ -232,7 +232,7 @@ class FileTreeQueryWindow(QMainWindow):
 
         self.preview_pane = FilePreviewPane(
             db=db,
-            collection_names=[instance.asset_name for instance in indexer_instances],
+            collection_names=[instance.get_name() for instance in indexer_instances],
             builders=builders,
             parent=self.main_splitter,
         )

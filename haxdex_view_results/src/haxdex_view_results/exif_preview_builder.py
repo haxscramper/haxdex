@@ -31,7 +31,7 @@ from haxdex.services.pydantic_utils import model_to_json_data
 
 
 class ExifPreviewrWidgetBuilder(WidgetBuilder):
-    asset_name = ExifMetadataIndexer.asset_name
+    asset_name = ExifMetadataIndexer.get_name()
 
     def build(
         self,

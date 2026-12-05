@@ -137,9 +137,9 @@ class SizeShareColumnSpec(FileTreeColumnSpec):
                 return self.directory_size_bytes.per_path.get(resolved_path, None)
 
             else:
-                if FileStatsIndexer.asset_name in assets:
+                if FileStatsIndexer.get_name() in assets:
                     result = cast(
-                        FileStatsIndexerResult, assets[FileStatsIndexer.asset_name]
+                        FileStatsIndexerResult, assets[FileStatsIndexer.get_name()]
                     )
                     return result.size_bytes
 

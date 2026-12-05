@@ -82,7 +82,6 @@ def _flatten(
 
 
 class DocumentBlockIndexer(BaseIndexer[FullDocumentFile, BaseIndexerConfig]):
-    asset_name = "document_block"
     max_parallel = 8
 
     extension_to_reader: ClassVar[dict[str, str]] = {
@@ -118,8 +117,8 @@ class DocumentBlockIndexer(BaseIndexer[FullDocumentFile, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
         path = ctx.get_path(request.file_ref)

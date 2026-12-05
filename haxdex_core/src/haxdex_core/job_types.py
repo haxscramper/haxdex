@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,6 +46,24 @@ class BaseResourceConfig(BaseModel, extra="forbid"):
     pass
 
 
+def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
+    result: dict[str, type] = {}
+
+    for item in types:
+        name = item.__name__
+        existing = result.get(name)
+        if existing is not None:
+            raise ValueError(
+                f"Duplicate {kind} name {name!r}: "
+                f"{existing.__module__}.{existing.__qualname__} and "
+                f"{item.__module__}.{item.__qualname__}"
+            )
+
+        result[name] = item
+
+    return result
+
+
 class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
     """
     Base class for all the resource providers that are necessary
@@ -58,10 +77,11 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
     - Resource provider might depend on other resource providers
     """
 
-    resource_key: str
-    required_resources: tuple[str, ...] = ()
+    required_resources: tuple[type[BaseResource], ...] = ()
     config_type: type[ConfigT]
     result_type: type[ResultT]
+
+    _registry: ClassVar[list[type[BaseResource]]] = []
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
@@ -91,6 +111,24 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
                 "BaseResource[ConcreteConfig, ConcreteResult]"
             )
 
+        BaseResource._registry.append(cls)
+
+    @classmethod
+    def get_name(cls) -> str:
+        return cls.__name__
+
+    @classmethod
+    def get_types(cls) -> tuple[type[BaseResource], ...]:
+        return tuple(
+            resource_type
+            for resource_type in BaseResource._registry
+            if not inspect.isabstract(resource_type)
+        )
+
+    @classmethod
+    def get_type_map(cls) -> dict[str, type[BaseResource]]:
+        return _build_type_map(cls.get_types(), "resource")
+
     def __init__(self, config: ConfigT) -> None:
         self.config = config
 
@@ -99,7 +137,7 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC):
         self,
         ctx: RunContext,
         request: BaseModel,
-        resources: dict[str, BaseResource],
+        resources: dict[type[BaseResource], BaseResource],
     ) -> ResultT:
         raise NotImplementedError
 
@@ -123,14 +161,15 @@ class BaseIndexer[
     will manage the ordering of the indexer execution.
     """
 
-    asset_name: str
     result_schema: ClassVar[MetaData]
     table_type: type[TableT]
     config_type: type[ConfigT]
     config: ConfigT
-    required_assets: tuple[str, ...] = ()
-    required_resources: tuple[str, ...] = ()
+    required_assets: tuple[type[BaseIndexer], ...] = ()
+    required_resources: tuple[type[BaseResource], ...] = ()
     max_parallel: int = 1
+
+    _registry: ClassVar[list[type[BaseIndexer]]] = []
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
@@ -165,6 +204,24 @@ class BaseIndexer[
                 "BaseIndexer[ConcreteTable, ConcreteConfig]"
             )
 
+        BaseIndexer._registry.append(cls)
+
+    @classmethod
+    def get_name(cls) -> str:
+        return cls.__name__
+
+    @classmethod
+    def get_types(cls) -> tuple[type[BaseIndexer], ...]:
+        return tuple(
+            indexer_type
+            for indexer_type in BaseIndexer._registry
+            if not inspect.isabstract(indexer_type)
+        )
+
+    @classmethod
+    def get_type_map(cls) -> dict[str, type[BaseIndexer]]:
+        return _build_type_map(cls.get_types(), "indexer")
+
     def __init__(
         self,
         database: IndexerStore,
@@ -172,20 +229,27 @@ class BaseIndexer[
     ) -> None:
         if not isinstance(config, self.config_type):
             raise TypeError(
-                f"Indexer {self.asset_name!r} requires config of type "
+                f"Indexer {self.get_name()!r} requires config of type "
                 f"{self.config_type.__qualname__}, "
                 f"got {type(config).__qualname__}"
             )
 
-        if database.asset_name != self.asset_name:
+        if database.name != self.get_name():
             raise ValueError(
-                f"Database for {database.asset_name!r} cannot be used by "
-                f"indexer {self.asset_name!r}"
+                f"Database {database.name!r} cannot be used by "
+                f"indexer {self.get_name()!r}"
+            )
+
+        if database.main_table is not self.table_type.__table__:
+            raise ValueError(
+                f"Indexer {self.get_name()!r} expects main table "
+                f"{self.table_type.__tablename__!r}, "
+                f"got {database.main_table.name!r}"
             )
 
         if database.result_schema is not self.get_result_schema():
             raise ValueError(
-                f"Indexer {self.asset_name!r} and its database must share "
+                f"Indexer {self.get_name()!r} and its database must share "
                 f"the MetaData instance from {self.table_type.__qualname__}.metadata"
             )
 
@@ -203,8 +267,8 @@ class BaseIndexer[
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         """
         Execute a single indexing operation, inserting the resulting data

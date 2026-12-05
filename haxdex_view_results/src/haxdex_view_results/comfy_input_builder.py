@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, Q
 
 
 class ComfyInputWidgetBuilder(WidgetBuilder):
-    asset_name = ComfyInputIndexer.asset_name
+    asset_name = ComfyInputIndexer.get_name()
 
     def build(
         self,

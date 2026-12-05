@@ -56,7 +56,6 @@ def _set_name_max(magic_instance: Magic, value: int) -> None:
 
 
 class FileMimeIndexer(BaseIndexer[FileMime, BaseIndexerConfig]):
-    asset_name = FileMime.__tablename__
     result_schema = FILE_MIME_SCHEMA
 
     def __init__(
@@ -104,8 +103,8 @@ class FileMimeIndexer(BaseIndexer[FileMime, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 

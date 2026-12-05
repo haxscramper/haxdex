@@ -51,8 +51,6 @@ class PdfExtractorConfig(BaseResourceConfig, extra="forbid"):
 
 
 class PdfExtractor(BaseResource[PdfExtractorResult, PdfExtractorConfig]):
-    resource_key = "pdf_extractor"
-
     def __init__(self, config: PdfExtractorConfig) -> None:
         self.mypdf_extractor = MyPDFExtractor()
         self.docling_extractor = DoclingExtractor(

@@ -33,6 +33,9 @@ from haxdex_read_media.indexers.chunk_indexing.chunking import (
     Chunker,
     ChunkUnit,
 )
+from haxdex_read_media.indexers.full_document.full_document import (
+    DocumentBlockIndexer,
+)
 from haxdex_read_media.indexers.full_document.full_document_tables import (
     DocumentFragment,
     DocumentNesting,
@@ -170,16 +173,15 @@ def _load_document(
 
 
 class FullTextIndexer(BaseIndexer[FullTextFile, BaseIndexerConfig]):
-    asset_name = "full_text"
     result_schema = FULL_TEXT_SCHEMA
-    required_assets = ("document_block",)
+    required_assets = (DocumentBlockIndexer,)
 
     def run(
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 
@@ -195,7 +197,7 @@ class FullTextIndexer(BaseIndexer[FullTextFile, BaseIndexerConfig]):
             if existing is not None:
                 return
 
-            source = _load_document(assets["document_block"], file_hash)
+            source = _load_document(assets[DocumentBlockIndexer], file_hash)
             if source is None:
                 chunks = []
             else:

@@ -715,8 +715,7 @@ def get_image_params(
     return result
 
 
-class ExifMetadataIndexer(BaseIndexer[ExifMetadataPromptTag, BaseIndexerConfig]):
-    asset_name = "exif_metadata"
+class ExifMetadataIndexer(BaseIndexer[ExifMetadata, BaseIndexerConfig]):
     result_schema: ClassVar[MetaData] = EXIF_METADATA_SCHEMA
     max_parallel = 8
 
@@ -743,8 +742,8 @@ class ExifMetadataIndexer(BaseIndexer[ExifMetadataPromptTag, BaseIndexerConfig])
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 

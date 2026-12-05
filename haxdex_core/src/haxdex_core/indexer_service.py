@@ -11,7 +11,7 @@ from haxdex_core.db import IndexDatabase
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexing_flow import run_indexing_per_root_plan
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.job_types import BaseIndexer, RunContext
+from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
 from haxdex_core.utils import (
     get_xdg_cache_dir,
 )
@@ -23,51 +23,55 @@ class IndexService:
     def reset_for_config(cfg: IndexServiceConfig) -> None:
         IndexDatabase.reset_database(cfg.db.directory)
 
-    def get_indexer(self, s: str) -> BaseIndexer:
-        for i in self.indexer_instances:
-            if i.asset_name == s:
-                return i
+    def get_indexer(self, name: str) -> BaseIndexer:
+        for indexer in self.indexer_instances:
+            if indexer.get_name() == name:
+                return indexer
 
-        assert False, f"No indexer named {s}"
+        raise KeyError(
+            f"Unknown indexer {name!r}, known indexers: "
+            f"{sorted(indexer.get_name() for indexer in self.indexer_instances)}"
+        )
 
     def __init__(self, cfg: IndexServiceConfig) -> None:
         self.cfg = cfg
-        self.resource_instances = []
+        self.resource_instances: list[BaseResource] = []
         self.indexer_instances: list[BaseIndexer] = []
 
         enabled_resources = set(cfg.resource_configs)
         enabled_indexers = set(cfg.indexer_configs)
 
         for resource_type in self.cfg.resource_types:
-            key = resource_type.resource_key
-            if key not in enabled_resources:
+            if resource_type not in enabled_resources:
                 continue
 
             missing = set(resource_type.required_resources) - enabled_resources
             if missing:
                 raise ValueError(
-                    f"Resource {key!r} requires resources: {sorted(missing)}"
+                    f"Resource {resource_type.get_name()!r} requires resources: "
+                    f"{sorted(required.get_name() for required in missing)}"
                 )
 
             self.resource_instances.append(
-                resource_type(config=cfg.resource_configs[key])
+                resource_type(config=cfg.resource_configs[resource_type])
             )
 
         for indexer_type in self.cfg.indexer_types:
-            key = indexer_type.asset_name
-            if key not in enabled_indexers:
+            if indexer_type not in enabled_indexers:
                 continue
 
             missing_resources = set(indexer_type.required_resources) - enabled_resources
             if missing_resources:
                 raise ValueError(
-                    f"Indexer {key!r} requires resources: {sorted(missing_resources)}"
+                    f"Indexer {indexer_type.get_name()!r} requires resources: "
+                    f"{sorted(required.get_name() for required in missing_resources)}"
                 )
 
             missing_assets = set(indexer_type.required_assets) - enabled_indexers
             if missing_assets:
                 raise ValueError(
-                    f"Indexer {key!r} requires indexers: {sorted(missing_assets)}"
+                    f"Indexer {indexer_type.get_name()!r} requires indexers: "
+                    f"{sorted(required.get_name() for required in missing_assets)}"
                 )
 
         self.db = IndexDatabase(
@@ -77,20 +81,19 @@ class IndexService:
 
         try:
             for indexer_type in self.cfg.indexer_types:
-                key = indexer_type.asset_name
-                if key not in enabled_indexers:
+                if indexer_type not in enabled_indexers:
                     continue
 
                 database = self.db.open_indexer(
-                    asset_name=key,
-                    result_schema=indexer_type.result_schema,
-                    reset_db=cfg.indexer_configs[key].reset_db,
+                    name=indexer_type.get_name(),
+                    table_type=indexer_type.table_type,
+                    reset_db=cfg.indexer_configs[indexer_type].reset_db,
                 )
 
                 self.indexer_instances.append(
                     indexer_type(
                         database=database,
-                        config=cfg.indexer_configs[key],
+                        config=cfg.indexer_configs[indexer_type],
                     )
                 )
         except BaseException:
@@ -194,7 +197,7 @@ class IndexService:
             )
 
         logger.info(
-            f"Enabled indexers {[t.asset_name for t in self.indexer_instances]}"
+            f"Enabled indexers {[t.get_name() for t in self.indexer_instances]}"
         )
 
         run_indexing_per_root_plan(

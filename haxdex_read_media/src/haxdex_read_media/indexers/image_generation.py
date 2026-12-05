@@ -282,10 +282,9 @@ def _extract_exif_generation_params(
 
 
 class GenerationParamsIndexer(BaseIndexer[GenerationParams, BaseIndexerConfig]):
-    asset_name = "generation_params"
     required_assets = (
-        ExifMetadataIndexer.asset_name,
-        ComfyInputIndexer.asset_name,
+        ExifMetadataIndexer,
+        ComfyInputIndexer,
     )
 
     def can_run(self, path: Path) -> bool:
@@ -295,8 +294,8 @@ class GenerationParamsIndexer(BaseIndexer[GenerationParams, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 
@@ -308,7 +307,7 @@ class GenerationParamsIndexer(BaseIndexer[GenerationParams, BaseIndexerConfig]):
                 return
 
             with (
-                assets[ComfyInputIndexer.asset_name].connection() as comfy_connection,
+                assets[ComfyInputIndexer].connection() as comfy_connection,
                 Session(bind=comfy_connection) as comfy_session,
             ):
                 comfy = comfy_session.get(ComfyInput, file_hash)
@@ -317,9 +316,7 @@ class GenerationParamsIndexer(BaseIndexer[GenerationParams, BaseIndexerConfig]):
 
                 if comfy.note == "no workflow data detected":
                     with (
-                        assets[
-                            ExifMetadataIndexer.asset_name
-                        ].connection() as exif_connection,
+                        assets[ExifMetadataIndexer].connection() as exif_connection,
                         Session(bind=exif_connection) as exif_session,
                     ):
                         exif = exif_session.get(ExifMetadata, file_hash)

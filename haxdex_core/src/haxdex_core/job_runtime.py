@@ -17,12 +17,12 @@ from haxdex_core.types import FileRef, IndexerRequest
 class PreparedFile:
     ref: FileRef
     path: Path
-    eligible_indexers: frozenset[str]
+    eligible_indexers: frozenset[type[BaseIndexer]]
 
 
 @dataclass(frozen=True)
 class PlannedIndexerBatch:
-    indexer_name: str
+    indexer: type[BaseIndexer]
     file_refs: list[FileRef]
     sub_batches: list[list[FileRef]]
 
@@ -30,13 +30,13 @@ class PlannedIndexerBatch:
 @dataclass(frozen=True)
 class ExecutionPlan:
     batches: list[PlannedIndexerBatch]
-    dependencies: dict[str, tuple[str, ...]]
+    dependencies: dict[type[BaseIndexer], tuple[type[BaseIndexer], ...]]
 
     def total_runs(self) -> int:
         return sum(len(batch.file_refs) for batch in self.batches)
 
     def get_indexer_names(self) -> list[str]:
-        return [batch.indexer_name for batch in self.batches]
+        return [batch.indexer.get_name() for batch in self.batches]
 
     def to_text(self) -> str:
         lines = ["ExecutionPlan", f"  batches: {len(self.batches)}"]
@@ -44,7 +44,7 @@ class ExecutionPlan:
         for index, batch in enumerate(self.batches, start=1):
             lines.append(
                 f"    - batch {index}/{len(self.batches)}: "
-                f"indexer={batch.indexer_name}, "
+                f"indexer={batch.indexer.get_name()}, "
                 f"files={len(batch.file_refs)}, "
                 f"sub_batches={len(batch.sub_batches)}"
             )
@@ -69,31 +69,47 @@ class IndexRuntime:
         self.ctx = ctx
         self.db = db
 
-        self._indexer_instances: dict[str, BaseIndexer] = {}
+        self._indexer_instances: dict[type[BaseIndexer], BaseIndexer] = {}
         for indexer in indexer_types:
-            if indexer.asset_name in self._indexer_instances:
-                raise ValueError(f"Duplicate indexer name: {indexer.asset_name!r}")
+            indexer_type = type(indexer)
+            if indexer_type in self._indexer_instances:
+                raise ValueError(f"Duplicate indexer type: {indexer_type.__qualname__}")
 
-            if db.get_indexer_database(indexer.asset_name) is not indexer.database:
+            if db.get_indexer_database(indexer.get_name()) is not indexer.database:
                 raise ValueError(
-                    f"Indexer {indexer.asset_name!r} uses an unmanaged database"
+                    f"Indexer {indexer.get_name()!r} uses an unmanaged database"
                 )
 
-            self._indexer_instances[indexer.asset_name] = indexer
+            self._indexer_instances[indexer_type] = indexer
 
-        self._resource_instances: dict[str, BaseResource] = {}
+        self._resource_instances: dict[type[BaseResource], BaseResource] = {}
         for resource in resource_types:
-            if resource.resource_key in self._resource_instances:
-                raise ValueError(f"Duplicate resource key: {resource.resource_key!r}")
-            self._resource_instances[resource.resource_key] = resource
+            resource_type = type(resource)
+            if resource_type in self._resource_instances:
+                raise ValueError(
+                    f"Duplicate resource type: {resource_type.__qualname__}"
+                )
+            self._resource_instances[resource_type] = resource
+
+        self._indexer_by_name: dict[str, type[BaseIndexer]] = {}
+        for indexer_type in self._indexer_instances:
+            name = indexer_type.get_name()
+            existing = self._indexer_by_name.get(name)
+            if existing is not None:
+                raise ValueError(
+                    f"Duplicate indexer name {name!r}: "
+                    f"{existing.__module__}.{existing.__qualname__} and "
+                    f"{indexer_type.__module__}.{indexer_type.__qualname__}"
+                )
+            self._indexer_by_name[name] = indexer_type
 
         self._validate_dependencies()
 
         self._indexer_order = list(
             TopologicalSorter(
                 {
-                    name: indexer.required_assets
-                    for name, indexer in self._indexer_instances.items()
+                    indexer_type: indexer.required_assets
+                    for indexer_type, indexer in self._indexer_instances.items()
                 }
             ).static_order()
         )
@@ -101,28 +117,29 @@ class IndexRuntime:
         self._resource_order = list(
             TopologicalSorter(
                 {
-                    name: resource.required_resources
-                    for name, resource in self._resource_instances.items()
+                    resource_type: resource.required_resources
+                    for resource_type, resource in self._resource_instances.items()
                 }
             ).static_order()
         )
 
     def _validate_dependencies(self) -> None:
-        for name, resource in self._resource_instances.items():
+        for resource_type, resource in self._resource_instances.items():
             missing = set(resource.required_resources) - self._resource_instances.keys()
             if missing:
                 raise ValueError(
-                    f"Resource {name!r} requires missing resources: {sorted(missing)}"
+                    f"Resource {resource_type.get_name()!r} requires missing resources: "
+                    f"{sorted(required.get_name() for required in missing)}"
                 )
 
-        for name, indexer in self._indexer_instances.items():
+        for indexer_type, indexer in self._indexer_instances.items():
             missing_assets = (
                 set(indexer.required_assets) - self._indexer_instances.keys()
             )
             if missing_assets:
                 raise ValueError(
-                    f"Indexer {name!r} requires missing indexers: "
-                    f"{sorted(missing_assets)}"
+                    f"Indexer {indexer_type.get_name()!r} requires missing indexers: "
+                    f"{sorted(required.get_name() for required in missing_assets)}"
                 )
 
             missing_resources = (
@@ -130,72 +147,97 @@ class IndexRuntime:
             )
             if missing_resources:
                 raise ValueError(
-                    f"Indexer {name!r} requires missing resources: "
-                    f"{sorted(missing_resources)}"
+                    f"Indexer {indexer_type.get_name()!r} requires missing resources: "
+                    f"{sorted(required.get_name() for required in missing_resources)}"
                 )
 
-    def _expand_requested(self, names: Sequence[str]) -> set[str]:
-        needed: set[str] = set()
-        stack = list(names)
+    def _resolve_indexer_name(self, name: str) -> type[BaseIndexer]:
+        indexer_type = self._indexer_by_name.get(name)
+        if indexer_type is None:
+            raise KeyError(
+                f"Unknown indexer {name!r}, known indexers: "
+                f"{sorted(self._indexer_by_name)}"
+            )
+        return indexer_type
+
+    def _expand_requested(
+        self,
+        indexer_types: Sequence[type[BaseIndexer]],
+    ) -> set[type[BaseIndexer]]:
+        needed: set[type[BaseIndexer]] = set()
+        stack = list(indexer_types)
 
         while stack:
-            name = stack.pop()
-            if name in needed:
+            indexer_type = stack.pop()
+            if indexer_type in needed:
                 continue
 
-            indexer = self._indexer_instances[name]
-            needed.add(name)
+            indexer = self._indexer_instances[indexer_type]
+            needed.add(indexer_type)
             stack.extend(indexer.required_assets)
 
         return needed
 
-    def _requested_order(self, names: Sequence[str]) -> list[str]:
-        requested = self._expand_requested(names)
-        return [name for name in self._indexer_order if name in requested]
+    def _requested_order(
+        self,
+        indexer_types: Sequence[type[BaseIndexer]],
+    ) -> list[type[BaseIndexer]]:
+        requested = self._expand_requested(indexer_types)
+        return [
+            indexer_type
+            for indexer_type in self._indexer_order
+            if indexer_type in requested
+        ]
 
     def _resources_for_indexer(
         self,
         indexer: BaseIndexer,
-    ) -> dict[str, BaseResource]:
-        needed: set[str] = set()
+    ) -> dict[type[BaseResource], BaseResource]:
+        needed: set[type[BaseResource]] = set()
         stack = list(indexer.required_resources)
 
         while stack:
-            name = stack.pop()
-            if name in needed:
+            resource_type = stack.pop()
+            if resource_type in needed:
                 continue
 
-            needed.add(name)
-            stack.extend(self._resource_instances[name].required_resources)
+            needed.add(resource_type)
+            stack.extend(self._resource_instances[resource_type].required_resources)
 
         return {
-            name: self._resource_instances[name]
-            for name in self._resource_order
-            if name in needed
+            resource_type: self._resource_instances[resource_type]
+            for resource_type in self._resource_order
+            if resource_type in needed
         }
 
     def get_indexers(
         self,
         names: Sequence[str] | None = None,
     ) -> list[BaseIndexer]:
-        selected = self._indexer_order if names is None else names
-        return [self._indexer_instances[name] for name in selected]
+        if names is None:
+            selected = self._indexer_order
+        else:
+            selected = [self._resolve_indexer_name(name) for name in names]
+
+        return [self._indexer_instances[indexer_type] for indexer_type in selected]
 
     def get_indexer(self, name: str) -> BaseIndexer:
-        return self._indexer_instances[name]
+        return self._indexer_instances[self._resolve_indexer_name(name)]
 
     def prepare_files(
         self,
         refs: list[FileRef],
         indexers: Sequence[BaseIndexer],
     ) -> list[PreparedFile]:
-        names = self._requested_order([indexer.asset_name for indexer in indexers])
+        indexer_types = self._requested_order([type(indexer) for indexer in indexers])
         prepared: list[PreparedFile] = []
 
         for ref in refs:
             path = self.db.get_path(ref)
             eligible = frozenset(
-                name for name in names if self._indexer_instances[name].can_run(path)
+                indexer_type
+                for indexer_type in indexer_types
+                if self._indexer_instances[indexer_type].can_run(path)
             )
 
             prepared.append(
@@ -213,15 +255,17 @@ class IndexRuntime:
         prepared: list[PreparedFile],
         indexers: Sequence[BaseIndexer],
     ) -> ExecutionPlan:
-        names = self._requested_order([indexer.asset_name for indexer in indexers])
+        indexer_types = self._requested_order([type(indexer) for indexer in indexers])
         batches: list[PlannedIndexerBatch] = []
 
-        for name in names:
-            refs = [file.ref for file in prepared if name in file.eligible_indexers]
+        for indexer_type in indexer_types:
+            refs = [
+                file.ref for file in prepared if indexer_type in file.eligible_indexers
+            ]
             if not refs:
                 continue
 
-            indexer = self._indexer_instances[name]
+            indexer = self._indexer_instances[indexer_type]
             chunk_size = indexer.max_parallel
             chunks = [
                 refs[start : start + chunk_size]
@@ -230,7 +274,7 @@ class IndexRuntime:
 
             batches.append(
                 PlannedIndexerBatch(
-                    indexer_name=name,
+                    indexer=indexer_type,
                     file_refs=refs,
                     sub_batches=chunks,
                 )
@@ -239,7 +283,8 @@ class IndexRuntime:
         return ExecutionPlan(
             batches=batches,
             dependencies={
-                name: self._indexer_instances[name].required_assets for name in names
+                indexer_type: self._indexer_instances[indexer_type].required_assets
+                for indexer_type in indexer_types
             },
         )
 
@@ -254,14 +299,15 @@ class IndexRuntime:
         )
 
     def _validate_plan(self, plan: ExecutionPlan) -> None:
-        scheduled = {batch.indexer_name for batch in plan.batches}
-        completed: set[str] = set()
+        scheduled = {batch.indexer for batch in plan.batches}
+        completed: set[type[BaseIndexer]] = set()
 
         for batch in plan.batches:
-            name = batch.indexer_name
-            indexer = self._indexer_instances[name]
+            indexer_type = batch.indexer
+            indexer = self._indexer_instances[indexer_type]
+            name = indexer_type.get_name()
 
-            if name in completed:
+            if indexer_type in completed:
                 raise ValueError(f"Plan contains multiple batches for indexer {name!r}")
 
             pending_dependencies = (
@@ -271,7 +317,7 @@ class IndexRuntime:
             if pending_dependencies:
                 raise ValueError(
                     f"Batch {name!r} precedes its dependencies: "
-                    f"{sorted(pending_dependencies)}"
+                    f"{sorted(required.get_name() for required in pending_dependencies)}"
                 )
 
             flattened = [ref for chunk in batch.sub_batches for ref in chunk]
@@ -284,7 +330,7 @@ class IndexRuntime:
             ):
                 raise ValueError(f"Invalid sub-batch size for indexer {name!r}")
 
-            completed.add(name)
+            completed.add(indexer_type)
 
     def execute_plan(self, plan: ExecutionPlan) -> None:
         self._validate_plan(plan)
@@ -294,7 +340,7 @@ class IndexRuntime:
                 "batch {}/{}: indexer={} files={} sub_batches={}",
                 batch_index,
                 len(plan.batches),
-                batch.indexer_name,
+                batch.indexer.get_name(),
                 len(batch.file_refs),
                 len(batch.sub_batches),
             )
@@ -303,17 +349,18 @@ class IndexRuntime:
                 "execute batch",
                 batch=batch_index,
                 total_batches=len(plan.batches),
-                indexer=batch.indexer_name,
+                indexer=batch.indexer.get_name(),
                 files=len(batch.file_refs),
                 sub_batches=len(batch.sub_batches),
             ):
                 self._run_indexer_batch(batch)
 
     def _run_indexer_batch(self, batch: PlannedIndexerBatch) -> None:
-        indexer = self._indexer_instances[batch.indexer_name]
+        indexer = self._indexer_instances[batch.indexer]
         resources = self._resources_for_indexer(indexer)
         assets = {
-            name: self.db.get_indexer_database(name) for name in indexer.required_assets
+            indexer_type: self.db.get_indexer_database(indexer_type.get_name())
+            for indexer_type in indexer.required_assets
         }
 
         def work(ref: FileRef) -> None:
@@ -323,7 +370,7 @@ class IndexRuntime:
             try:
                 with self.ctx.trace_scope(
                     "index",
-                    indexer=indexer.asset_name,
+                    indexer=indexer.get_name(),
                     file=str(path),
                 ):
                     indexer.run(
@@ -334,7 +381,7 @@ class IndexRuntime:
                     )
             except Exception as error:
                 error.add_note(
-                    f"Running indexer {indexer.asset_name!r} "
+                    f"Running indexer {indexer.get_name()!r} "
                     f"for {path} ({ref.hash.hash})"
                 )
                 raise
@@ -343,7 +390,7 @@ class IndexRuntime:
             for sub_index, chunk in enumerate(batch.sub_batches, start=1):
                 with self.ctx.trace_scope(
                     "execute sub-batch",
-                    indexer=indexer.asset_name,
+                    indexer=indexer.get_name(),
                     sub_batch=sub_index,
                     total_sub_batches=len(batch.sub_batches),
                     size=len(chunk),
@@ -356,7 +403,7 @@ class IndexRuntime:
             for sub_index, chunk in enumerate(batch.sub_batches, start=1):
                 with self.ctx.trace_scope(
                     "execute sub-batch",
-                    indexer=indexer.asset_name,
+                    indexer=indexer.get_name(),
                     sub_batch=sub_index,
                     total_sub_batches=len(batch.sub_batches),
                     size=len(chunk),

@@ -1,9 +1,9 @@
 from pathlib import Path
 from typing import Literal
 
+import haxdex_cli.cli_indexers  # noqa: F401
 from beartype import beartype
 from beartype.typing import Any, Mapping, Sequence
-from haxdex_cli.cli_indexers import CLI_INDEXER_TYPES, CLI_RESOURCE_TYPES
 from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -16,41 +16,70 @@ from haxdex_core.job_types import (
 )
 from haxdex_core.utils import get_xdg_cache_dir
 
-_INDEXER_BY_NAME = {cls.asset_name: cls for cls in CLI_INDEXER_TYPES}
-_RESOURCE_BY_NAME = {cls.resource_key: cls for cls in CLI_RESOURCE_TYPES}
+_INDEXER_BY_NAME = BaseIndexer.get_type_map()
+_RESOURCE_BY_NAME = BaseResource.get_type_map()
+
+
+@beartype
+def _resolve_plugin_type(
+    key: Any,
+    registry: dict[str, type],
+    kind: str,
+) -> type:
+    if isinstance(key, str):
+        plugin_type = registry.get(key)
+        if plugin_type is None:
+            raise ValueError(
+                f"Unknown {kind} '{key}', expected names: {sorted(registry.keys())}"
+            )
+
+        return plugin_type
+
+    if isinstance(key, type):
+        if key not in registry.values():
+            known = sorted(
+                f"{item.__module__}.{item.__qualname__}" for item in registry.values()
+            )
+            raise ValueError(
+                f"Unknown {kind} type {key.__module__}.{key.__qualname__}, "
+                f"expected one of: {known}"
+            )
+
+        return key
+
+    raise TypeError(
+        f"{kind.capitalize()} key must be a name or a type, got {type(key).__name__}"
+    )
 
 
 @beartype
 def _validate_plugin_config_map(
-    raw: dict[str, Any],
+    raw: dict[Any, Any],
     registry: dict[str, type],
     kind: str,
-) -> dict[str, BaseModel]:
-    validated: dict[str, BaseModel] = {}
-    for name, cfg in raw.items():
-        if name not in registry:
-            raise ValueError(
-                f"Unknown {kind} '{name}', expected names: {sorted(registry.keys())}"
+) -> dict[type, BaseModel]:
+    validated: dict[type, BaseModel] = {}
+    for key, cfg in raw.items():
+        cls = _resolve_plugin_type(key=key, registry=registry, kind=kind)
+        config_type = getattr(cls, "config_type", None)
+        if not isinstance(config_type, type) or not issubclass(config_type, BaseModel):
+            raise TypeError(
+                f"{kind.capitalize()} '{cls.get_name()}' has invalid config_type, "
+                f"got {config_type}, but expected to be a pydantic-derived type"
             )
-
-        cls = registry[name]
-        config_model = getattr(cls, "config_model", None)
-        if not isinstance(config_model, type) or not issubclass(
-            config_model, BaseModel
-        ):
-            raise TypeError(f"{kind.capitalize()} '{name}' has invalid config_model")
 
         if cfg is None:
             cfg = {}
         if isinstance(cfg, dict):
-            validated[name] = config_model.model_validate(cfg)
+            validated[cls] = config_type.model_validate(cfg)
 
-        elif isinstance(cfg, config_model):
-            validated[name] = cfg
+        elif isinstance(cfg, config_type):
+            validated[cls] = cfg
 
         else:
             raise TypeError(
-                f"{kind.capitalize()} '{name}' config must be an object, got {type(cfg).__name__}"
+                f"{kind.capitalize()} '{cls.get_name()}' config must be an object, "
+                f"got {type(cfg).__name__}"
             )
 
     return validated
@@ -101,19 +130,23 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     indexer_types: list[type[BaseIndexer]] = Field(
-        exclude=True, description="List of all types the indexer service can handle"
+        default_factory=lambda: list(BaseIndexer.get_types()),
+        exclude=True,
+        description="List of all types the indexer service can handle",
     )
 
     resource_types: list[type[BaseResource]] = Field(
-        exclude=True, description="List of all resources the service can create"
+        default_factory=lambda: list(BaseResource.get_types()),
+        exclude=True,
+        description="List of all resources the service can create",
     )
 
-    indexer_configs: dict[str, BaseIndexerConfig] = Field(
+    indexer_configs: dict[type[BaseIndexer], BaseIndexerConfig] = Field(
         default_factory=dict,
         exclude=True,
         description="Configuration objects for a subset of known indexers",
     )
-    resource_configs: dict[str, BaseResourceConfig] = Field(
+    resource_configs: dict[type[BaseResource], BaseResourceConfig] = Field(
         default_factory=dict,
         exclude=True,
         description="Configuration objects for a subset of known resources",
@@ -130,16 +163,20 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
             return data
 
         if "indexer_configs" not in data:
-            data["indexer_configs"] = {name: {} for name in _INDEXER_BY_NAME}
+            data["indexer_configs"] = {
+                indexer_type: {} for indexer_type in BaseIndexer.get_types()
+            }
 
         if "resource_configs" not in data:
-            data["resource_configs"] = {name: {} for name in _RESOURCE_BY_NAME}
+            data["resource_configs"] = {
+                resource_type: {} for resource_type in BaseResource.get_types()
+            }
 
         return data
 
     @field_validator("indexer_configs", mode="before")
     @classmethod
-    def _validate_indexers_field(cls, value: Any) -> dict[str, BaseModel]:
+    def _validate_indexers_field(cls, value: Any) -> dict[type[BaseIndexer], BaseModel]:
         if value is None:
             value = {}
 
@@ -156,7 +193,9 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
 
     @field_validator("resource_configs", mode="before")
     @classmethod
-    def _validate_resources_field(cls, value: Any) -> dict[str, BaseModel]:
+    def _validate_resources_field(
+        cls, value: Any
+    ) -> dict[type[BaseResource], BaseModel]:
         if value is None:
             value = {}
         if not isinstance(value, dict):

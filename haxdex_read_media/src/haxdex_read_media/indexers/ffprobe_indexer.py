@@ -114,7 +114,6 @@ def run_ffprobe(path: Path, file_hash: str) -> FFProbeInfo:
 
 
 class FFProbeIndexer(BaseIndexer[FFProbeInfo, BaseIndexerConfig]):
-    asset_name = "ffprobe"
     result_schema: ClassVar[MetaData] = ffprobe_schema
 
     def __init__(
@@ -133,8 +132,8 @@ class FFProbeIndexer(BaseIndexer[FFProbeInfo, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
         if self.database.has_file(file_hash):

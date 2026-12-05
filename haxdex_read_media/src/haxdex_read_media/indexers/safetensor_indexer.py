@@ -137,7 +137,6 @@ def _parse(path: Path) -> _ParsedSafetensor:
 
 
 class SafetensorIndexer(BaseIndexer[Safetensor, BaseIndexerConfig]):
-    asset_name = "safetensor"
     result_schema = SAFETENSOR_SCHEMA
 
     def can_run(self, path: Path) -> bool:
@@ -147,8 +146,8 @@ class SafetensorIndexer(BaseIndexer[Safetensor, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 

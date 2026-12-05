@@ -23,7 +23,10 @@ from sqlalchemy.orm import (
     relationship,
 )
 
-from haxdex_read_media.indexers.exif_metadata import ExifMetadata
+from haxdex_read_media.indexers.exif_metadata import (
+    ExifMetadata,
+    ExifMetadataIndexer,
+)
 
 
 class XYObjectObject(BaseModel, extra="allow"):
@@ -354,9 +357,8 @@ def _load_workflow(
 
 
 class ComfyInputIndexer(BaseIndexer[ComfyInput, BaseIndexerConfig]):
-    asset_name = "comfy_input"
     result_schema: ClassVar[MetaData] = COMFY_INPUT_SCHEMA
-    required_assets = ("exif_metadata",)
+    required_assets = (ExifMetadataIndexer,)
 
     def can_run(self, path: Path) -> bool:
         return path.suffix.lower() in {
@@ -370,8 +372,8 @@ class ComfyInputIndexer(BaseIndexer[ComfyInput, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 
@@ -379,7 +381,7 @@ class ComfyInputIndexer(BaseIndexer[ComfyInput, BaseIndexerConfig]):
             return
 
         workflow = _load_workflow(
-            assets["exif_metadata"],
+            assets[ExifMetadataIndexer],
             file_hash,
         )
 

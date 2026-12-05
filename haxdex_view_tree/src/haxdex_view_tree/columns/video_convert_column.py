@@ -96,7 +96,7 @@ class VideoConvertColumnSpec(FileTreeColumnSpec):
         assets: dict[str, BaseModel],
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
-        if not args.is_directory and FFProbeIndexer.asset_name in assets:
+        if not args.is_directory and FFProbeIndexer.get_name() in assets:
             return VideoConvertData()
 
         else:

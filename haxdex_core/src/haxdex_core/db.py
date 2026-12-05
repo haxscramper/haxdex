@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Self
 
 from loguru import logger
-from sqlalchemy import Connection, MetaData, String, and_, select
+from sqlalchemy import Connection, String, and_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from haxdex_core.database import IndexerStore
@@ -50,8 +50,8 @@ class IndexDatabase:
 
         self._catalog = IndexerStore(
             path=self.directory / "catalog.duckdb",
-            asset_name="files",
-            result_schema=CatalogBase.metadata,
+            name="catalog",
+            table_type=CatalogFile,
             reset_db=False,
         )
 
@@ -66,36 +66,38 @@ class IndexDatabase:
 
     def open_indexer(
         self,
-        asset_name: str,
-        result_schema: MetaData,
+        name: str,
+        table_type: type[DeclarativeBase],
         reset_db: bool = False,
     ) -> IndexerStore:
-        existing = self._indexer_databases.get(asset_name)
+        existing = self._indexer_databases.get(name)
         if existing is not None:
-            if existing.result_schema is not result_schema:
+            if existing.main_table is not table_type.__table__:
                 raise ValueError(
-                    f"Indexer {asset_name!r} is already open with another MetaData"
+                    f"Indexer {name!r} is already open with table "
+                    f"{existing.main_table.name!r}, "
+                    f"got {table_type.__tablename__!r}"
                 )
             return existing
 
         database = IndexerStore(
-            path=self.directory / "indexers" / f"{asset_name}.duckdb",
-            asset_name=asset_name,
-            result_schema=result_schema,
+            path=self.directory / "indexers" / f"{name}.duckdb",
+            name=name,
+            table_type=table_type,
             reset_db=reset_db,
         )
-        logger.info(f"Opening indexer {asset_name} to {database.path}")
-        self._indexer_databases[asset_name] = database
+        logger.info(f"Opening indexer {name} to {database.path}")
+        self._indexer_databases[name] = database
         return database
 
-    def get_indexer_database(self, asset_name: str) -> IndexerStore:
-        return self._indexer_databases[asset_name]
+    def get_indexer_database(self, name: str) -> IndexerStore:
+        return self._indexer_databases[name]
 
     def has_indexer_result(self, ref: FileHash | FileRef, indexer: str) -> bool:
         return self.get_indexer_database(indexer).has_file(ref)
 
-    def get_indexer_connection(self, asset_name: str) -> Iterator[Connection]:
-        with self.get_indexer_database(asset_name).connection() as connection:
+    def get_indexer_connection(self, name: str) -> Iterator[Connection]:
+        with self.get_indexer_database(name).connection() as connection:
             yield connection
 
     def add_root(self, name: str, root: Path) -> RootRef:

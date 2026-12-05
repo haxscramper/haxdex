@@ -168,7 +168,7 @@ class ExplorerRepository:
         self, records: list[IndexedFileRecord]
     ) -> list[GenerationRowState]:
         output: list[GenerationRowState] = []
-        indexer_id = str(self.generation_params_indexer.asset_name)
+        indexer_id = self.generation_params_indexer.get_name()
         for record in records:
             extension = Path(record.path).suffix.lower()
             generation = record.generation_params

@@ -42,15 +42,14 @@ class FileStats(FILE_STATS_BASE):
 
 
 class FileStatsIndexer(BaseIndexer[FileStats, BaseIndexerConfig]):
-    asset_name = "file_stats"
     result_schema = FILE_STATS_SCHEMA
 
     def run(
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         stat = ctx.get_path(request.file_ref).stat()
         file_hash = request.get_hash_str()

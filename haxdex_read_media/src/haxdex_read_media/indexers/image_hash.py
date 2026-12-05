@@ -30,7 +30,6 @@ class ImageHash(IMAGE_HASH_BASE):
 
 
 class ImageHashIndexer(BaseIndexer[ImageHash, BaseIndexerConfig]):
-    asset_name = "image_hash"
     max_parallel = 16
 
     def can_run(self, path: Path) -> bool:
@@ -40,8 +39,8 @@ class ImageHashIndexer(BaseIndexer[ImageHash, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 

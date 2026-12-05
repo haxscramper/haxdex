@@ -29,8 +29,8 @@ class FileMimeColumnSpec(FileTreeColumnSpec):
         assets: dict[str, BaseModel],
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
-        if FileMimeIndexer.asset_name in assets:
-            result = cast(FileMimeIndexerResult, assets[FileMimeIndexer.asset_name])
+        if FileMimeIndexer.get_name() in assets:
+            result = cast(FileMimeIndexerResult, assets[FileMimeIndexer.get_name()])
             return FileMimeData(mime_type=result.mime_type)
 
         return None

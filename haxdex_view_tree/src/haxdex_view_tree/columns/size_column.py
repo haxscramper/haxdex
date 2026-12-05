@@ -43,8 +43,8 @@ class EntrySizeColumnSpec(FileTreeColumnSpec):
 
             return EntrySizeData(size_bytes=size_bytes)
 
-        elif FileStatsIndexer.asset_name in assets:
-            result = cast(FileStatsIndexerResult, assets[FileStatsIndexer.asset_name])
+        elif FileStatsIndexer.get_name() in assets:
+            result = cast(FileStatsIndexerResult, assets[FileStatsIndexer.get_name()])
             return EntrySizeData(size_bytes=result.size_bytes)
 
         else:

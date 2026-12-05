@@ -105,7 +105,7 @@ def fetch_indexer_assets(
             available_hashes = [
                 file_hash
                 for file_hash in hash_objs
-                if db.has_indexer_result(file_hash, indexer.asset_name)
+                if db.has_indexer_result(file_hash, indexer.get_name())
             ]
 
             if not available_hashes:
@@ -113,13 +113,13 @@ def fetch_indexer_assets(
 
             with ctx.trace_scope(
                 "batch indexer",
-                asset_name=indexer.asset_name,
+                asset_name=indexer.get_name(),
                 file_count=len(available_hashes),
             ):
                 results = db.get_indexer_result_batch(list(available_hashes), indexer)
 
             for file_hash, result in zip(available_hashes, results, strict=True):
                 if result is not None:
-                    assets_by_hash[file_hash.hash][indexer.asset_name] = result
+                    assets_by_hash[file_hash.hash][indexer.get_name()] = result
 
     return assets_by_hash

@@ -45,8 +45,8 @@ class VideoBitrateColumnSpec(FileTreeColumnSpec):
         assets: dict[str, BaseModel],
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
-        if FFProbeIndexer.asset_name in assets:
-            result = cast(FFProbeIndexerResult, assets[FFProbeIndexer.asset_name])
+        if FFProbeIndexer.get_name() in assets:
+            result = cast(FFProbeIndexerResult, assets[FFProbeIndexer.get_name()])
             if result.probe:
                 return VideoBitrateData(probe=result.probe)
 

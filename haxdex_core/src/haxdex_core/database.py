@@ -12,7 +12,6 @@ from sqlalchemy import (
     ARRAY,
     URL,
     Connection,
-    MetaData,
     String,
     Table,
     bindparam,
@@ -20,7 +19,7 @@ from sqlalchemy import (
     func,
     select,
 )
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.pool import StaticPool
 
 from haxdex_core.types import FileHash, FileRef
@@ -40,35 +39,31 @@ class IndexerStore:
     def __init__(
         self,
         path: Path,
-        asset_name: str,
-        result_schema: MetaData,
+        name: str,
+        table_type: type[DeclarativeBase],
         reset_db: bool,
     ) -> None:
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", asset_name) is None:
-            raise ValueError(f"Invalid asset name: {asset_name!r}")
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+            raise ValueError(f"Invalid indexer store name: {name!r}")
 
-        table = result_schema.tables.get(asset_name)
-        if table is None:
-            raise ValueError(
-                f"Schema must contain an unqualified table named {asset_name!r}"
-            )
-
+        table = table_type.__table__
         columns = list(table.columns)
         if not columns:
-            raise ValueError(f"Table {asset_name!r} must contain a hash column")
+            raise ValueError(f"Table {table.name!r} must contain a hash column")
 
         hash_column = columns[0]
         if not isinstance(hash_column.type, String):
             raise TypeError(
-                f"The first column of {asset_name!r} must be a SQL string column"
+                f"The first column of {table.name!r} must be a SQL string column, "
+                f"got {hash_column.type!r}"
             )
 
         if hash_column.nullable:
-            raise ValueError(f"The first column of {asset_name!r} must be non-nullable")
+            raise ValueError(f"The first column of {table.name!r} must be non-nullable")
 
         self.path = path.expanduser().absolute()
-        self.asset_name = asset_name
-        self.result_schema = result_schema
+        self.name = name
+        self.result_schema = table_type.metadata
         self.main_table: Table = table
         self.hash_column = hash_column
 
@@ -83,11 +78,11 @@ class IndexerStore:
         try:
             with (
                 self.transaction() as connection,
-                ExceptionContextNote(f"creating asset DB {asset_name}"),
+                ExceptionContextNote(f"creating indexer DB {name}"),
             ):
                 if reset_db:
                     logger.warning(
-                        f"Reset DB was enabled for the {asset_name}, dropping all for {path}"
+                        f"Reset DB was enabled for the {name}, dropping all for {path}"
                     )
                     self.result_schema.drop_all(connection)
                 self.result_schema.create_all(connection)

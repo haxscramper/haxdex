@@ -16,7 +16,7 @@ class WidgetBuilder(ABC):
 
     @property
     def asset_name(self) -> str:
-        return self.indexer.asset_name
+        return self.indexer.get_name()
 
     @abstractmethod
     def build(

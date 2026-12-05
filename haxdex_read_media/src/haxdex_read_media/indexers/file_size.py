@@ -24,14 +24,12 @@ class FileSize(FILE_SIZE_BASE):
 
 
 class FileSizeIndexer(BaseIndexer[FileSize, BaseIndexerConfig]):
-    asset_name = "file_size"
-
     def run(
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
         size = ctx.get_path(request.file_ref).stat().st_size

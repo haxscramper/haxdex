@@ -212,9 +212,8 @@ def _save_fragments[FragmentT: (MyPdfFragment, DoclingFragment)](
 
 
 class PdfIndexer(BaseIndexer[PdfFile, BaseIndexerConfig]):
-    asset_name = "pdf_file"
     result_schema = PDF_SCHEMA
-    required_resources = ("pdf_extractor",)
+    required_resources = (PdfExtractor,)
 
     def can_run(self, path: Path) -> bool:
         return path.suffix.lower() == ".pdf"
@@ -223,8 +222,8 @@ class PdfIndexer(BaseIndexer[PdfFile, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 
@@ -239,7 +238,7 @@ class PdfIndexer(BaseIndexer[PdfFile, BaseIndexerConfig]):
             if existing_id is not None:
                 return
 
-        extractor = cast(PdfExtractor, resources["pdf_extractor"])
+        extractor = cast(PdfExtractor, resources[PdfExtractor])
         result = extractor.handle(
             ctx,
             PdfExtractorRequest(

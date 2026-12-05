@@ -39,15 +39,14 @@ class FileLshIndexerConfig(BaseIndexerConfig, extra="forbid"):
 
 
 class FileLshIndexer(BaseIndexer[FileLshSignature, FileLshIndexerConfig]):
-    asset_name = "file_lsh"
     config: FileLshIndexerConfig
 
     def run(
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 

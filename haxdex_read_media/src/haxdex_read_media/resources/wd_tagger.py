@@ -114,8 +114,6 @@ class WdTaggerConfig(BaseResourceConfig):
 
 
 class WdTagger(BaseResource[WdTaggerResult, WdTaggerConfig]):
-    resource_key = "wd_tagger"
-
     def __init__(self, config: WdTaggerConfig):
         super().__init__(config=config)
 
@@ -211,6 +209,6 @@ class WdTagger(BaseResource[WdTaggerResult, WdTaggerConfig]):
         self,
         ctx: RunContext,
         request: WdTaggerRequest,
-        resources: dict[str, BaseResource],
+        resources: dict[type[BaseResource], BaseResource],
     ) -> WdTaggerResult:
         return WdTaggerResult(tags=self.tag_image(ctx, Path(request.path)))

@@ -106,7 +106,7 @@ class ImageHashColumnSpec(FileTreeColumnSpec):
 
         result = cast(
             Optional[ImageHashIndexerResult],
-            assets.get(ImageHashIndexer.asset_name),
+            assets.get(ImageHashIndexer.get_name()),
         )
 
         if result is None or not result.perceptual:

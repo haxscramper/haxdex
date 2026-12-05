@@ -40,8 +40,8 @@ class VideoFramerateColumnSpec(FileTreeColumnSpec):
         assets: dict[str, BaseModel],
         nested: list[FileTreeNode],
     ) -> Optional[BaseModel]:
-        if FFProbeIndexer.asset_name in assets:
-            result = cast(FFProbeInfo, assets[FFProbeIndexer.asset_name])
+        if FFProbeIndexer.get_name() in assets:
+            result = cast(FFProbeInfo, assets[FFProbeIndexer.get_name()])
             if result:
                 return VideoFramerateData(probe=result)
 

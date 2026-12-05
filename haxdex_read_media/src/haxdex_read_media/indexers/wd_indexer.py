@@ -56,8 +56,7 @@ class WdTagEntry(WdTagsBase):
 
 
 class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
-    asset_name = "wd_tags"
-    required_resources = ("wd_tagger",)
+    required_resources = (WdTagger,)
 
     def can_run(self, path: Path) -> bool:
         return path.suffix.lower() in {".png", ".webp", ".jpg", ".jpeg"}
@@ -66,8 +65,8 @@ class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, IndexerStore],
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
         file_hash = request.get_hash_str()
 
@@ -77,7 +76,7 @@ class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
         path = ctx.get_path(request.file_ref)
         logger.debug("Tagging {}", path)
 
-        tagger = cast(WdTagger, resources["wd_tagger"])
+        tagger = cast(WdTagger, resources[WdTagger])
         tags = tagger.tag_image(ctx, path)
 
         with self.database.transaction() as connection:
