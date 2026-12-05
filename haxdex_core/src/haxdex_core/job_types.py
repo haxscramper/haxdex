@@ -155,8 +155,8 @@ class BaseIndexerConfig(BaseModel, extra="forbid"):
 
 
 class BaseIndexer[
-    TableT: DeclarativeBase,
-    ConfigT: BaseIndexerConfig,
+    T: DeclarativeBase,
+    C: BaseIndexerConfig,
 ](ABC, IndentLogger):
     """
     Indexer is a base interface for inserting the indexing results into the database file.
@@ -169,9 +169,9 @@ class BaseIndexer[
     """
 
     result_schema: ClassVar[MetaData]
-    table_type: type[TableT]
-    config_type: type[ConfigT]
-    config: ConfigT
+    table_type: type[T]
+    config_type: type[C]
+    config: C
     required_assets: tuple[type[BaseIndexer], ...] = ()
     required_resources: tuple[type[BaseResource], ...] = ()
     max_parallel: int = 1
@@ -216,7 +216,7 @@ class BaseIndexer[
     def __init__(
         self,
         database: IndexerStore,
-        config: ConfigT,
+        config: C,
         log_config: IndentedConfigInit = None,
     ) -> None:
         if not isinstance(config, self.config_type):
@@ -263,7 +263,7 @@ class BaseIndexer[
     def get_type_map(cls) -> dict[str, type[BaseIndexer]]:
         return _build_type_map(cls.get_types(), "indexer")
 
-    def get_table_type(self) -> type[TableT]:
+    def get_table_type(self) -> type[T]:
         return self.table_type
 
     def can_run(self, path: Path) -> bool:
@@ -290,10 +290,15 @@ class BaseIndexer[
         return self.table_type.metadata
 
 
-type BaseIndexerOrInstance = type[BaseIndexer] | BaseIndexer
+type BaseIndexerOrInstance[
+    T: DeclarativeBase,
+    C: BaseIndexerConfig,
+] = type[BaseIndexer[T, C]] | BaseIndexer[T, C]
 
 
-def normalize_indexer_ref(value: BaseIndexerOrInstance) -> type[BaseIndexer]:
+def normalize_indexer_ref[T: DeclarativeBase, C: BaseIndexerConfig](
+    value: BaseIndexerOrInstance[T, C],
+) -> type[BaseIndexer[T, C]]:
     if isinstance(value, type):
         return value
 

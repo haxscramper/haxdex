@@ -4,13 +4,21 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
 from pathlib import Path
-from typing import Sequence
+from typing import Optional, Sequence
 
 from loguru import logger
+from sqlalchemy.orm import DeclarativeBase
 
 from haxdex_core.db import IndexDatabase
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
-from haxdex_core.types import FileRef, IndexerRequest
+from haxdex_core.db_utils import get_indexer_result
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseIndexerOrInstance,
+    BaseResource,
+    RunContext,
+)
+from haxdex_core.types import AnyFileRef, FileRef, IndexerRequest
 
 
 @dataclass(frozen=True)
@@ -224,10 +232,24 @@ class IndexRuntime:
     def get_indexer(self, name: str) -> BaseIndexer:
         return self._indexer_instances[self._resolve_indexer_name(name)]
 
-    def prepare_files(
+    def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
         self,
-        refs: list[FileRef],
-        indexers: Sequence[BaseIndexer],
+        indexer: BaseIndexerOrInstance[T, C],
+        hashes: Optional[Sequence[AnyFileRef]] = None,
+    ):
+        return get_indexer_result(self.db, indexer, hashes)
+
+    def get_indexer_result1[T: DeclarativeBase, C: BaseIndexerConfig](
+        self,
+        indexer: BaseIndexerOrInstance[T, C],
+        h: AnyFileRef,
+    ):
+        result = list(get_indexer_result(self.db, indexer, [h]))
+        assert len(result) == 1
+        return result[0]
+
+    def prepare_files(
+        self, refs: list[FileRef], indexers: Sequence[BaseIndexer]
     ) -> list[PreparedFile]:
         indexer_types = self._requested_order([type(indexer) for indexer in indexers])
         prepared: list[PreparedFile] = []

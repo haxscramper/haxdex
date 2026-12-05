@@ -148,6 +148,7 @@ def run_indexing_batch(
         runner.execute_plan(plan)
 
     elapsed = perf_counter() - t0
+
     return len(refs), elapsed
 
 

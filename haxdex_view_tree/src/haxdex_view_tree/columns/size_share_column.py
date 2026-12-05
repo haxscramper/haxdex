@@ -4,7 +4,7 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Any, Literal, Optional, cast
-from haxdex_core.db_utils import IndexerToResultMap
+from haxdex_core.db_utils import IndexerToResultMap, get_one_indexer_result
 from haxdex_read_media.indexers.file_stats import FileStatsIndexer
 from haxdex_view_tree.columns.file_tree_column import (
     FileTreeColumnSpec,
@@ -138,10 +138,8 @@ class SizeShareColumnSpec(FileTreeColumnSpec):
                 return self.directory_size_bytes.per_path.get(resolved_path, None)
 
             else:
-                if FileStatsIndexer.get_name() in assets:
-                    result = cast(
-                        FileStatsIndexerResult, assets[FileStatsIndexer.get_name()]
-                    )
+                if FileStatsIndexer in assets:
+                    result = get_one_indexer_result(FileStatsIndexer, assets)
                     return result.size_bytes
 
                 else:

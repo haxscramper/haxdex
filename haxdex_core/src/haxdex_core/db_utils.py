@@ -13,7 +13,7 @@ from haxdex_core.job_types import (
     BaseIndexerOrInstance,
     normalize_indexer_ref,
 )
-from haxdex_core.types import AnyFileRef, FileHash, FileRef
+from haxdex_core.types import AnyFileRef
 
 
 def duck_id_autoincrement(cls) -> MappedColumn[int]:
@@ -26,13 +26,13 @@ def duck_id_autoincrement(cls) -> MappedColumn[int]:
     )
 
 
-def get_indexer_result[TableT: DeclarativeBase, ConfigT: BaseIndexerConfig](
+def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
     db: IndexDatabase,
-    indexer: BaseIndexer[TableT, ConfigT],
-    hashes: Optional[Sequence[FileHash | FileRef | str]] = None,
-) -> Iterator[TableT]:
+    indexer: BaseIndexerOrInstance[T, C],
+    hashes: Optional[Sequence[AnyFileRef]] = None,
+) -> Iterator[T]:
     yield from db.get_indexer_database(indexer).get_select_for_hash_list(
-        indexer.get_table_type(), hashes
+        normalize_indexer_ref(indexer).get_table_type(), hashes
     )
 
 
@@ -40,10 +40,10 @@ type IndexerToResultMap = dict[type[BaseIndexer], Optional[DeclarativeBase]]
 
 
 @beartype
-def get_one_indexer_result[TableT: DeclarativeBase, ConfigT: BaseIndexerConfig](
-    indexer: type[BaseIndexer[TableT, ConfigT]],
+def get_one_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
+    indexer: type[BaseIndexer[T, C]],
     result_map: IndexerToResultMap,
-) -> TableT:
+) -> T:
     """
     Extract a single indexer result the map
     """

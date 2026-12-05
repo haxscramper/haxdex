@@ -6,9 +6,7 @@ from pathlib import Path
 import glom
 import pytest
 from beartype.typing import Any, TypeVar, cast
-from haxdex.services.core.db import IndexDatabase
-from haxdex.services.core.job_runtime import IndexRuntime
-from haxdex.services.core.types import FileHash, FileRef, IndexerOutput
+from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.utils import dump_with_type
 from haxdex_read_media.indexers.chunk_indexing.chunking import (
     ChunkDocument,
@@ -18,22 +16,13 @@ from haxdex_read_media.indexers.chunk_indexing.chunking import (
 from haxdex_read_media.indexers.chunk_indexing.file_summary import (
     FileSummaryIndexerResult,
 )
-from haxdex_read_media.indexers.chunk_indexing.full_text import (
-    FullTextIndexerResult,
-)
 from haxdex_read_media.indexers.file_size import (
     FileSizeIndexer,
-    FileSizeIndexerResult,
-)
-from haxdex_read_media.indexers.file_stats import (
-    FileStatsIndexerResult,
 )
 from haxdex_read_media.resources.text_summary import SummaryChunk
 from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy import Engine
-
-from haxdex.services.pydantic_utils import first_by_field_value
 
 ARANGO_HOST = os.environ.get("ARANGO_HOST", "http://localhost:8529")
 ARANGO_USER = os.environ.get("ARANGO_USER", "root")
@@ -70,12 +59,9 @@ def test_file_size_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
     root = runtime.db.add_root("main", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
     runtime.run_indexer(ref, runtime.get_indexers(["file_size"]))
-    out = runtime.get_indexer_result(ref.hash, "file_size")
+    out = runtime.get_indexer_result1(FileSizeIndexer, ref.hash)
 
-    assert out.indexer_id == "file_size"
-    assert (
-        cast(FileSizeIndexerResult, out.result).size_bytes == sample_file.stat().st_size
-    )
+    assert out.size_bytes == sample_file.stat().st_size
 
 
 def test_file_stats_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
