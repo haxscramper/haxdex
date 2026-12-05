@@ -259,13 +259,16 @@ class IndexRuntime:
         batches: list[PlannedIndexerBatch] = []
 
         for indexer_type in indexer_types:
+            indexer = self._indexer_instances[indexer_type]
             refs = [
-                file.ref for file in prepared if indexer_type in file.eligible_indexers
+                file.ref
+                for file in prepared
+                if indexer_type in file.eligible_indexers
+                and not indexer.database.has_file(file.ref)
             ]
             if not refs:
                 continue
 
-            indexer = self._indexer_instances[indexer_type]
             chunk_size = indexer.max_parallel
             chunks = [
                 refs[start : start + chunk_size]

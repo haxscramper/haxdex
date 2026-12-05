@@ -964,6 +964,7 @@ dependencies = [
     { name = "beartype" },
     { name = "duckdb" },
     { name = "duckdb-engine" },
+    { name = "haxdex-view-tree" },
     { name = "hstd-py-lib" },
     { name = "loguru" },
     { name = "pydantic" },
@@ -982,6 +983,7 @@ requires-dist = [
     { name = "beartype" },
     { name = "duckdb" },
     { name = "duckdb-engine" },
+    { name = "haxdex-view-tree", editable = "haxdex_view_tree" },
     { name = "hstd-py-lib", path = "../../haxorg/dist/hstd_py_lib-0.1.0-py3-none-any.whl" },
     { name = "loguru" },
     { name = "pydantic", specifier = ">=2" },
@@ -1051,6 +1053,7 @@ dependencies = [
     { name = "pathspec" },
     { name = "platformdirs" },
     { name = "pydantic" },
+    { name = "pyqt6" },
     { name = "sqlalchemy" },
 ]
 
@@ -1071,6 +1074,7 @@ requires-dist = [
     { name = "pathspec" },
     { name = "platformdirs" },
     { name = "pydantic", specifier = ">=2" },
+    { name = "pyqt6" },
     { name = "sqlalchemy", specifier = ">=2" },
 ]
 
