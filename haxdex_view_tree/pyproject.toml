@@ -18,6 +18,9 @@ dependencies = [
     "jedi",
     "hstd_py_lib",
     "hypothesis",
+    "mistletoe",
+    "ebooklib",
+    "reportlab",
 ]
 
 [dependency-groups]

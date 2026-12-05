@@ -8,9 +8,10 @@ import subprocess
 import tempfile
 from enum import Enum
 from pathlib import Path
+from typing import Literal
 
 import mistletoe
-from beartype.typing import Literal, Sequence, TypeVar, Union
+from beartype.typing import Sequence, TypeVar, Union
 from dominate import document as html_document
 from dominate import tags
 from ebooklib import epub
@@ -222,7 +223,7 @@ def build(
     nested: Sequence[doc_types.DocumentBlock] = (),
     **kwargs,
 ) -> T:
-    return doc_types.build(cls, file_hash=_fake_hash, nested=nested, **kwargs)
+    return doc_types.build(cls, nested=nested, **kwargs)
 
 
 def _run_command(command: list[str]) -> None:

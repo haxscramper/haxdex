@@ -190,7 +190,7 @@ class IndexService:
         index_cfg = self.cfg.index
         self.ctx.start_trace()
 
-        assert set(t.asset_name for t in self.indexer_instances) == set(
+        assert {t.asset_name for t in self.indexer_instances} == set(
             self.cfg.indexers.keys()
         )
 

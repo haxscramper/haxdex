@@ -4,40 +4,39 @@ from pathlib import Path
 from typing import Self
 
 from loguru import logger
-from sqlalchemy import Column, MetaData, String, Table, and_, select
+from sqlalchemy import MetaData, String, and_, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from haxdex_core.database import IndexerStore
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.types import FileHash, FileRef, RootRef
 
 
-def _catalog_schema() -> MetaData:
-    metadata = MetaData()
+class CatalogBase(DeclarativeBase):
+    pass
 
-    Table(
-        "roots",
-        metadata,
-        Column("name", String, primary_key=True),
-        Column("path", String, nullable=False),
-    )
 
-    Table(
-        "files",
-        metadata,
-        Column("hash", String(64), primary_key=True),
-    )
+class CatalogRoot(CatalogBase):
+    __tablename__ = "roots"
 
-    Table(
-        "file_paths",
-        metadata,
-        Column("file_hash", String(64), primary_key=True),
-        Column("root_name", String, primary_key=True),
-        Column("relative", String, primary_key=True),
-        Column("suffix", String, nullable=False),
-        Column("name", String, nullable=False),
-    )
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    path: Mapped[str] = mapped_column(String, nullable=False)
 
-    return metadata
+
+class CatalogFile(CatalogBase):
+    __tablename__ = "files"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class CatalogFilePath(CatalogBase):
+    __tablename__ = "file_paths"
+
+    file_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    root_name: Mapped[str] = mapped_column(String, primary_key=True)
+    relative: Mapped[str] = mapped_column(String, primary_key=True)
+    suffix: Mapped[str] = mapped_column(String, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class IndexDatabase:
@@ -51,7 +50,7 @@ class IndexDatabase:
         self._catalog = IndexerStore(
             path=self.directory / "catalog.duckdb",
             asset_name="files",
-            result_schema=_catalog_schema(),
+            result_schema=CatalogBase.metadata,
             reset_db=False,
         )
 

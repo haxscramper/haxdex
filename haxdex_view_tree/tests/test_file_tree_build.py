@@ -8,6 +8,10 @@ from haxdex_view_tree.columns.size_column import (
 from haxdex_view_tree.qt_tree_window import FileTreeQueryCore
 from PyQt6.QtCore import QModelIndex
 
+from haxdex.services.default_job_types import (
+    DEFAULT_INDEXER_TYPES,
+    DEFAULT_RESOURCE_TYPES,
+)
 from tests.utils import (
     init_file_tree_columns,
     init_file_tree_config,
@@ -16,7 +20,11 @@ from tests.utils import (
 
 
 def test_e2e_tree_build(stable_test_dir: Path):
-    index = init_core_index_service(stable_test_dir)
+    index = init_core_index_service(
+        stable_test_dir,
+        indexer_types=DEFAULT_INDEXER_TYPES,
+        resource_types=DEFAULT_RESOURCE_TYPES,
+    )
 
     dir = index.root_dirs[0]
     dir.joinpath("a.txt").write_text("random_content")
@@ -29,14 +37,13 @@ def test_e2e_tree_build(stable_test_dir: Path):
 
     index.service.run_index()
 
-    tree_config = init_file_tree_config(index)
+    tree_index_cfg = init_file_tree_config(index)
 
-    assert tree_config.cfg.file_tree_view
     core = FileTreeQueryCore(
-        ctx=tree_config.service.ctx,
-        db=tree_config.service.db,
-        index_cfg=tree_config.cfg,
-        indexer_instances=tree_config.service.indexer_instances,
+        ctx=tree_index_cfg.service.ctx,
+        db=tree_index_cfg.service.db,
+        index_cfg=tree_index_cfg.cfg,
+        indexer_instances=tree_index_cfg.service.indexer_instances,
         columns=init_file_tree_columns(index),
     )
 

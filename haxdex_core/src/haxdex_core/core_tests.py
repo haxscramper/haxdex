@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from beartype import beartype
+from haxdex_action.action_cfg import ActionExecutionConfig
 from haxdex_read_media.indexers.exif_metadata import ExifMetadataIndexer
 from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer
 from haxdex_read_media.indexers.file_stats import FileStatsIndexer
@@ -10,9 +11,11 @@ from haxdex_read_media.indexers.mime_indexer import FileMimeIndexer
 from haxdex_core.core_config import (
     DatabaseConfig,
     IndexConfig,
+    IndexPathConfig,
     IndexServiceConfig,
     LoggingConfig,
 )
+from haxdex_core.file_iteration import DirConfig
 from haxdex_core.indexer_service import IndexService
 from haxdex_core.job_types import BaseIndexer, BaseResource
 
@@ -88,7 +91,7 @@ def init_core_index_service(
         },
         resources={},
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
-        db=DatabaseConfig(db_name=f"service_{stable_test_dir.stem}"),  # type: ignore
+        db=DatabaseConfig(directory=stable_test_dir),  # type: ignore
         # action_file=stable_test_dir.joinpath("actions.jsonl"),
         # act=ActionConfig(execution=act_conf),
         logging=LoggingConfig(),
@@ -99,12 +102,11 @@ def init_core_index_service(
 
     service = IndexService(
         cfg=cfg,
-        only_short_curcuit_checks=False,
         indexer_types=indexer_types,
         resource_types=resource_types,
     )
 
-    return IndexServiceConfig(
+    return IndexServiceTestState(
         service=service,
         data_dir=data_dir,
         root_dirs=root_dirs,

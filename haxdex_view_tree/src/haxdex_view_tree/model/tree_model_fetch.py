@@ -4,24 +4,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from haxdex_core.db import IndexDatabase
+from haxdex_core.db import CatalogFilePath, CatalogRoot, IndexDatabase
 from haxdex_core.file_iteration import RootFilter, match_root
 from haxdex_core.job_types import BaseIndexer, RunContext
 from haxdex_core.types import FileHash
 from loguru import logger
 from pydantic import BaseModel
+from sqlalchemy import select
 
-AQL_FILE_PATHS = """
-FOR file IN files
-  FOR entry IN file.paths
-    LET root = DOCUMENT("roots", entry.root.name)
-    RETURN {
-      path: CONCAT_SEPARATOR("/", root.path, entry.relative),
-      hash: entry.hash.hash,
-      root: entry.root.name,
-      relative: entry.relative, 
-    }
-"""
+FILE_PATHS_QUERY = (
+    select(
+        CatalogRoot.path.label("root_path"),
+        CatalogFilePath.file_hash.label("hash"),
+        CatalogFilePath.root_name.label("root"),
+        CatalogFilePath.relative,
+    )
+    .select_from(CatalogFilePath)
+    .join(
+        CatalogRoot,
+        CatalogRoot.name == CatalogFilePath.root_name,
+    )
+)
 
 
 @dataclass(slots=True, frozen=True)
@@ -32,13 +35,16 @@ class FilePathRow:
     relative: str
 
 
-def _fetch_file_paths_impl(
+def fetch_file_paths_impl(
     db: IndexDatabase, root_filters: Sequence[RootFilter]
 ) -> list[FilePathRow]:
     rows: list[FilePathRow] = []
 
-    for item in db.aql.execute(AQL_FILE_PATHS):  # type: ignore
-        path = Path(item["path"])
+    with db._catalog.connection() as connection:
+        items = connection.execute(FILE_PATHS_QUERY).mappings().all()
+
+    for item in items:
+        path = Path(item["root_path"]) / item["relative"]
 
         if not path.exists():
             continue
@@ -80,7 +86,7 @@ def fetch_file_paths(
     root_filters: Sequence[RootFilter],
 ) -> list[FilePathRow]:
     with ctx.trace_scope("fetch file paths"):
-        return _fetch_file_paths_impl(db, root_filters)
+        return fetch_file_paths_impl(db, root_filters)
 
 
 def fetch_indexer_assets(

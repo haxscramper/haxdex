@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 import decimal
-import json
 import math
 import re
 import shutil
@@ -21,13 +20,12 @@ from beartype.typing import (
     get_args,
     get_origin,
 )
-from haxdex.services.core.job_types import META_SUFFIX, BaseIndexer
+from haxdex_core.job_types import BaseIndexer
 from hypothesis import assume
 from hypothesis import strategies as st
 from hypothesis.strategies import SearchStrategy
 from pydantic import BaseModel
 
-from haxdex.services.pydantic_utils import model_to_json_data
 from haxdex_view_tree.tests.generation_full_file import (
     _MIME_SUFFIXES,
     CorpusFileEntry,
@@ -48,7 +46,7 @@ class GeneratedIndexerDirectory:
     relative_path: Path
 
 
-GeneratedIndexerEntry = GeneratedIndexerFile | GeneratedIndexerDirectory
+type GeneratedIndexerEntry = GeneratedIndexerFile | GeneratedIndexerDirectory
 
 
 def _sorted_rel(paths: Iterable[Path]) -> list[Path]:
@@ -523,9 +521,9 @@ def _normalize_mime_requirements(
                 )
             mime_type, min_count = item
             if not isinstance(mime_type, str):
-                raise ValueError(f"MIME type must be a string, got {mime_type!r}")
+                raise TypeError(f"MIME type must be a string, got {mime_type!r}")
             if not isinstance(min_count, int) or isinstance(min_count, bool):
-                raise ValueError(
+                raise TypeError(
                     f"MIME minimum count must be an integer, got {min_count!r}"
                 )
             if min_count < 0:
@@ -1002,15 +1000,6 @@ def write_generated_directory(
         file_path = root / generated_file.relative_path
         file_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(generated_file.corpus_source_path, file_path)
-
-        metadata_path = file_path.with_name(f"{file_path.name}{META_SUFFIX}")
-        metadata = {
-            "indexers": {
-                asset_name: model_to_json_data(result)
-                for asset_name, result in generated_file.results.items()
-            }
-        }
-        metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         materialized_files.append(file_path)
 
     return MaterializedDirectory(root=root, files=materialized_files)
@@ -1037,7 +1026,6 @@ def assert_generated_directory_entries_exact(
     for gfile in generated.files:
         rel = gfile.relative_path
         expected_files.add(rel)
-        expected_files.add(rel.with_name(f"{rel.name}{META_SUFFIX}"))
 
     expected_dirs: set[Path] = set()
     for rel_file in expected_files:

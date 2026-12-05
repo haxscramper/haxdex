@@ -1,6 +1,7 @@
 import enum
+from typing import Literal
 
-from beartype.typing import Annotated, Any, Literal, Sequence, Union
+from beartype.typing import Annotated, Any, Sequence, Union
 from pydantic import BaseModel, Field, TypeAdapter, field_serializer, field_validator
 
 TextAlignment = Literal["left", "center", "right", "justify"]

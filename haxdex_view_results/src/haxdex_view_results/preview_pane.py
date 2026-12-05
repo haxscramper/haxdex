@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Optional
 
 from beartype import beartype
 from haxdex_action.action_handler import ActionResult
@@ -77,7 +78,7 @@ class FilePreviewPane(QWidget):
     def __init__(
         self,
         db: IndexDatabase,
-        collection_names: List[str],
+        collection_names: list[str],
         builders: Sequence[WidgetBuilder],
         parent: Optional[QWidget] = None,
     ) -> None:

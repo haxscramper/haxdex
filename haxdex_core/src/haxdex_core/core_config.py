@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Literal
 
 from beartype import beartype
-from beartype.typing import Any, Mapping
+from beartype.typing import Any, Mapping, Sequence
 from haxdex_cli.cli_indexers import CLI_INDEXER_TYPES, CLI_RESOURCE_TYPES
 from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -60,7 +60,7 @@ class IndexPathConfig(BaseModel, extra="forbid"):
 class IndexConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
-    paths: list[IndexPathConfig] = Field(default_factory=list)
+    paths: Sequence[IndexPathConfig] = Field(default_factory=list)
     reset: bool = False
     limit_total: int | None = None
     limit_per_path: int | None = None

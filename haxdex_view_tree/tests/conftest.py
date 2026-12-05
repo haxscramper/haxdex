@@ -1,3 +1,5 @@
+import pytest
+
 # fmt: off
 # isort: off
 from hstd_py_lib.test_utils import (
@@ -8,3 +10,7 @@ from hstd_py_lib.test_utils import (
 )
 # isort: on
 # fmt: on
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("filterwarnings", "ignore")

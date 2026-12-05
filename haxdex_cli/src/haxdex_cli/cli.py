@@ -10,6 +10,7 @@ from typing import Any
 
 import commentjson
 from haxdex_core.core_config import IndexServiceConfig
+from haxdex_core.indexer_service import IndexService
 from haxdex_core.utils import (
     stfu_logs,
 )

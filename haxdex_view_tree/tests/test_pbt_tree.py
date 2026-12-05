@@ -1,6 +1,7 @@
 import itertools
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from pprint import pformat
@@ -27,8 +28,17 @@ from haxdex_action.action_list_model import (
 from haxdex_action.action_list_view import (
     ActionListView,
 )
+from haxdex_core.core_config import (
+    DatabaseConfig,
+    IndexConfig,
+    IndexPathConfig,
+    IndexServiceConfig,
+    LoggingConfig,
+)
+from haxdex_core.core_tests import init_core_index_service
 from haxdex_core.file_iteration import DirConfig, prepare_root_filters
 from haxdex_core.hash_cache import HashCache
+from haxdex_core.indexer_service import IndexService
 from haxdex_read_media.indexers.exif_metadata import (
     ExifMetadataIndexer,
 )
@@ -61,8 +71,7 @@ from haxdex_view_tree.columns.trivial_data_column import (
     TrivialEntryData,
 )
 from haxdex_view_tree.model.tree_model_fetch import (
-    AQL_FILE_PATHS,
-    _fetch_file_paths_impl,
+    fetch_file_paths_impl,
 )
 from haxdex_view_tree.qt_tree_model import FileTreeModel
 from haxdex_view_tree.qt_tree_window import FileTreeQueryCore
@@ -70,9 +79,15 @@ from haxdex_view_tree.query_filter import (
     QueryFilterEvaluator,
     QueryProgram,
 )
+from hstd_py_lib.pydantic_utils import (
+    format_json_with_fjson,
+    model_from_json_data,
+    to_json_safe,
+)
 from hstd_py_qt.file_view.tree_to_table_model import (
     TreeToTableProxyModel,
 )
+from hstd_py_qt.misc.model_dataframe import qt_model_to_dataframe
 from hstd_py_qt.model_dump import (
     render_text,
     simple_dump,
@@ -149,9 +164,7 @@ def fmt_df(df: pd.DataFrame) -> str:
 @beartype
 def _fs_content_files(root: Path) -> list[Path]:
     return _sorted_rel(
-        path.relative_to(root)
-        for path in root.rglob("*")
-        if path.is_file() and not path.name.endswith(META_SUFFIX)
+        path.relative_to(root) for path in root.rglob("*") if path.is_file()
     )
 
 
@@ -167,9 +180,7 @@ def _all_query_paths_from_files(files: list[Path]) -> list[Path]:
 def _fs_files_direct(root: Path, query: Path) -> list[Path]:
     base = root if query == Path(".") else root / query
     return _sorted_rel(
-        path.relative_to(root)
-        for path in base.glob("*")
-        if path.is_file() and not path.name.endswith(META_SUFFIX)
+        path.relative_to(root) for path in base.glob("*") if path.is_file()
     )
 
 
@@ -177,9 +188,7 @@ def _fs_files_direct(root: Path, query: Path) -> list[Path]:
 def _fs_files_recursive(root: Path, query: Path) -> list[Path]:
     base = root if query == Path(".") else root / query
     return _sorted_rel(
-        path.relative_to(root)
-        for path in base.rglob("*")
-        if path.is_file() and not path.name.endswith(META_SUFFIX)
+        path.relative_to(root) for path in base.rglob("*") if path.is_file()
     )
 
 
@@ -220,7 +229,7 @@ def _fs_entries_recursive(root: Path, query: Path) -> list[Path]:
 
 
 @beartype
-def _relset(items: list[GeneratedIndexerEntry]) -> set[Path]:
+def _relset(items: Sequence[GeneratedIndexerEntry]) -> set[Path]:
     return {item.relative_path for item in items}
 
 
@@ -561,7 +570,7 @@ def run_remove_duplicate_action(
         (1 <= df["rec_duplicate_count"]) & (df["is_directory"] == False)
     ].copy()
     with_duplicates["duplicate_paths"] = with_duplicates["duplicate_paths"].map(
-        lambda paths: list(map(lambda it: it.name, paths))
+        lambda paths: [it.name for it in paths]
     )
     with_duplicates = with_duplicates[
         [
@@ -682,9 +691,7 @@ def run_generated_directory_write(
         assert len(list(root_dir.rglob("*"))) != 0
 
         for file_path in materialized.files:
-            metadata_path = file_path.with_name(f"{file_path.name}.haxdex-meta.json")
             assert file_path.exists()
-            assert metadata_path.exists()
 
         materialized_roots.append((root_name, directory, materialized))
 
@@ -710,7 +717,7 @@ def run_file_tree_query_validation(
     db = tree.service.db
     assert tree.cfg.file_tree_view
 
-    file_path_rows = _fetch_file_paths_impl(
+    file_path_rows = fetch_file_paths_impl(
         db, prepare_root_filters(tree.cfg.file_tree_view.root_dirs)
     )
 
@@ -734,7 +741,7 @@ def run_initial_index_collection(
     directories: list[GeneratedDirectory],
 ):
     data_dir = stable_test_dir / "data"
-    index = init_index_service(stable_test_dir, root_names=root_names)
+    index = init_core_index_service(stable_test_dir, root_names=root_names)
     index.service.run_index()
 
     run_index_validation(index, [d for _, _, d in materialized_roots])
@@ -784,9 +791,7 @@ def run_initial_index_collection(
 
     for root_name, directory, materialized in materialized_roots:
         direct_entries = [p.relative_path for p in directory.collect_entries_direct()]
-        file_entries = list(
-            f for f in materialized.root.glob("*") if not str(f).endswith(META_SUFFIX)
-        )
+        file_entries = list(materialized.root.glob("*"))
         assert len(direct_entries) == len(file_entries), pformat(
             dict(direct_entries=direct_entries, file_entries=file_entries)
         )
@@ -1025,10 +1030,8 @@ def test_cli_index_rerun(
             DocumentBlockIndexer.asset_name: DocumentBlockIndexer.config_model(),
         },
         resources={},
-        index_cache=stable_test_dir.joinpath("index_cache.sqlite"),
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
-        db=DatabaseConfig(db_name=f"service_{stable_test_dir.stem}"),
-        action_file=stable_test_dir.joinpath("actions.jsonl"),
+        db=DatabaseConfig(directory=stable_test_dir),
         logging=LoggingConfig(setup_handlers=False),
     )
 
@@ -1087,6 +1090,7 @@ def test_cli_index_rerun(
             ),
         }
 
+        service = IndexService(cfg)
         main_impl("index", cfg)
 
         hash_cache_1 = hash_cache_calculate.call_count
