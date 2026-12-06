@@ -172,15 +172,6 @@ class IndexRuntime:
                     f"{sorted(required.get_name() for required in missing_resources)}"
                 )
 
-    def _resolve_indexer_name(self, name: str) -> IndexerId:
-        indexer_type = self._indexer_by_name.get(name)
-        if indexer_type is None:
-            raise KeyError(
-                f"Unknown indexer {name!r}, known indexers: "
-                f"{sorted(self._indexer_by_name)}"
-            )
-        return indexer_type
-
     def _expand_requested(
         self,
         indexer_types: Sequence[IndexerId],
@@ -233,12 +224,20 @@ class IndexRuntime:
 
     def get_indexers(
         self,
-        names: Sequence[IndexerId] | None = None,
+        indexer_types: Sequence[IndexerId] | None = None,
     ) -> list[BaseIndexer]:
-        if names is None:
+        if indexer_types is None:
             selected = self._indexer_order
         else:
-            selected = [self._resolve_indexer_name(name) for name in names]
+            selected = list(indexer_types)
+
+        for indexer_type in selected:
+            if indexer_type not in self._indexer_instances:
+                raise KeyError(
+                    f"Unknown indexer {indexer_type.__module__}."
+                    f"{indexer_type.__qualname__}, known indexers: "
+                    f"{sorted(self._indexer_by_name)}"
+                )
 
         return [self._indexer_instances[indexer_type] for indexer_type in selected]
 
@@ -397,7 +396,7 @@ class IndexRuntime:
         indexer = self._indexer_instances[batch.indexer]
         resources = self._resources_for_indexer(indexer)
         assets = {
-            indexer_type: self.db.get_indexer_database(indexer_type.get_name())
+            indexer_type: self.db.get_indexer_database(indexer_type)
             for indexer_type in indexer.required_assets
         }
 

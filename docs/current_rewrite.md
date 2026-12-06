@@ -143,3 +143,117 @@ Ensure mapped-column ordering keeps `hash` first and the full-document `id` seco
 - Construct test databases with `IndexDatabase(directory=..., hash_cache=...)`, not the old ArangoDB constructor.
 - Planning assertions use `batch.indexer` and class-keyed dependencies. Name-based selection uses class names, such as `runtime.get_indexers([FileSizeIndexer.get_name()])`.
 - Replace obsolete `build_windows()` assertions with sequential indexer-batch assertions. `max_parallel` controls concurrency within each indexer batch.
+
+## Test migration notes discovered during the first migration pass
+
+### Test fixtures and `hstd_py_lib`
+
+`hstd_py_lib.test_utils` only provides generic fixtures and hooks:
+
+- `stable_test_dir` creates a per-test directory under `/tmp/haxorg_tests` and sets `HSTD_STABLE_TEST_DIR_PATH`.
+- `stable_unique_test_name`, `cached_test_dir`, `failed_test_logs`.
+- `pytest_runtest_makereport`, `pytest_exception_interact`.
+
+It does **not** provide `db`, `runtime`, or `index_cache_database`. Package conftests such as `haxdex_read_media/tests/conftest.py` only re-export the generic fixtures. The old `db` and `runtime` fixtures live in `haxdex/tests/conftest.py`, which applies only to `haxdex/tests`, not to package test directories. Migrated package tests therefore need local fixtures or a package conftest update.
+
+Local `db` fixture:
+
+```python
+@pytest.fixture
+def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
+    with IndexDatabase(
+        directory=tmp_path / "databases",
+        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
+    ) as database:
+        yield database
+```
+
+Local `runtime` fixture:
+
+```python
+@pytest.fixture
+def runtime(db: IndexDatabase) -> IndexRuntime:
+    indexer_types = (
+        FileSizeIndexer,
+        FileStatsIndexer,
+        DocumentBlockIndexer,
+        FullTextIndexer,
+    )
+    indexers = [
+        indexer_type(
+            database=db.open_indexer(indexer_type),
+            config=indexer_type.config_type(),
+        )
+        for indexer_type in indexer_types
+    ]
+    return IndexRuntime(
+        ctx=RunContext(db),
+        db=db,
+        indexer_types=indexers,
+    )
+```
+
+### `IndexDatabase` and `IndexerStore`
+
+`IndexDatabase(directory, hash_cache)` manages `catalog.duckdb` and `indexers/<name>.duckdb`. It is a context manager; `close()` closes all indexer stores, the catalog, and the hash cache.
+
+- `add_root(name, path)` requires an existing directory; passing a file raises `NotADirectoryError`.
+- `as_ref(root, path)` returns `FileRef` and registers the file and path in the catalog.
+- `get_path(ref)` resolves the absolute path.
+- `open_indexer(indexer_type, reset_db=False)` opens or reuses the store for the indexer class.
+- `get_indexer_database(indexer)` expects an indexer class or instance, not a name string.
+- `has_indexer_result(ref, indexer)` checks the store's hash column.
+- `reset_database(directory)` removes managed DuckDB files and WAL files.
+
+`IndexerStore` exposes `connection()`, `transaction()`, `has_file(ref)`, `get_select_for_hash_list(target, hashes)`, `main_table`, `hash_column`, `result_schema`, `path`, `name`, and `indexer_type`. The constructor validates that the first SQL column of the main table is a non-nullable `String`.
+
+### `IndexRuntime` API details
+
+- `IndexRuntime(ctx, db, indexer_types, resource_types)` validates that each indexer's `database` is the store returned by `db.get_indexer_database(indexer)`.
+- `get_indexers(names)` resolves **class-name strings**; use `runtime.get_indexers([FileSizeIndexer.get_name()])`. The annotation currently says `Sequence[IndexerId]`, so static analysis reports a false positive for strings.
+- `get_indexer(indexer_type)` expects the **class**, not a name string
+- `get_indexer_result(indexer, hashes)` and `get_indexer_result1(indexer, hash)` accept an indexer class or instance and `AnyFileRef` (`FileHash | FileRef | str`).
+- `prepare_files`, `create_plan`, `prepare_and_create_plan`, `execute_plan`, `run_indexers`, and `run_indexer` are the planning and execution entry points.
+- `ExecutionPlan.batches` contains `PlannedIndexerBatch` entries with `indexer`, `file_refs`, and `sub_batches`; `ExecutionPlan.dependencies` is keyed by indexer class.
+- `max_parallel` controls the sub-batch size and the `ThreadPoolExecutor` concurrency.
+
+Known runtime defect: `_run_indexer_batch` builds `assets` with `self.db.get_indexer_database(indexer_type.get_name())`. `get_indexer_database` calls `.get_name()` on its argument, so passing a string raises `AttributeError` for any indexer with `required_assets`. The fix is to pass `indexer_type` itself. Until fixed, tests can access stores through `runtime.get_indexer(IndexerClass).database`.
+
+### ORM query patterns
+
+- Writes: `with self.database.transaction() as connection, Session(bind=connection) as session:`.
+- Reads: `with database.connection() as connection, Session(bind=connection) as session:`.
+- Hash-primary-key tables: `session.get(Table, file_hash)`.
+- Integer-primary-key tables: `session.scalar(select(Table).where(Table.hash == file_hash))`.
+- Full scans: `session.scalars(select(Table))`.
+- Call `session.flush()` before using generated integer IDs.
+
+### Table ordering
+
+- The main table's first SQL column must be a non-nullable `String(64)` `hash`.
+- Ordinary result tables use `hash` as the primary key.
+- Full-document tables use an autoincrement integer `id` as the sole primary key and second SQL column; `hash` stays first, non-nullable, and unique.
+- Use `@declared_attr` with `duck_id_autoincrement(cls)` for the integer `id`.
+- `IndexerStore` rejects a main table whose first column is not a non-nullable string.
+
+### Migration status
+
+Migrated indexers include `FileSizeIndexer`, `FileStatsIndexer`, `FullTextIndexer`, `DocumentBlockIndexer`, `ExifMetadataIndexer`, `ComfyInputIndexer`, `FFProbeIndexer`, `FileLshIndexer`, `GenerationParamsIndexer`, `ImageHashIndexer`, `FileMimeIndexer`, `PdfIndexer`, `SafetensorIndexer`, and `WdTagIndexer`.
+
+Not migrated yet: `FileSummaryIndexer`, `FileEmbeddingIndexer`, and `MediaTranscriptionIndexer`. They still import `haxdex.services.core`, which does not exist in the monorepo. `FileSummaryIndexer` cannot even be imported, so its test must be removed or skipped until the indexer is migrated.
+
+Removed APIs that tests must not use:
+
+- `IndexDatabase.store_derivation`, `ensure_collections`, `truncate_all`, `store_indexer_output`.
+- `IndexerOutput`, `IndexDocument`, `MultiDocumentModel` in migrated indexers.
+- `BaseIndexer.result_model`, `config_model`, `asset_name`.
+
+### Test migration specifics
+
+- `test_file_size_indexer` and `test_file_stats_indexer` use `runtime.get_indexers([IndexerClass.get_name()])` and `runtime.get_indexer_result1(IndexerClass, ref.hash)`.
+- `test_full_text_indexer_with_reverser` now depends on `DocumentBlockIndexer` (pandoc), not the reverser resource. It queries `FullTextChunk` and `FullTextSpan` and validates `source_fragment_id` against `DocumentFragment`.
+- `test_db_indexer_result_uniqueness` uses the managed store and calls `indexer.run` directly for two refs with the same hash, then asserts a single row because the indexer skips existing results.
+- `test_db_store_derivation` is removed because `store_derivation` no longer exists.
+- `test_file_summary_indexer_with_flm` is removed until `FileSummaryIndexer` is migrated.
+
+The pre-migration clone at `/home/haxscramper/tmp/haxdex_tmp_clone` uses a different layout (`src/haxdex/services/...`, `tests/db/test_indexers.py`) and is useful only as a reference for the old API.

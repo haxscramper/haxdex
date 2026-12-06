@@ -168,7 +168,7 @@ def test_plan_structure_and_topological_batches(
         indexer_types=[_make_indexer(db, B), _make_indexer(db, A)],
     )
 
-    plan = rt.prepare_and_create_plan(refs, rt.get_indexers([B.get_name()]))
+    plan = rt.prepare_and_create_plan(refs, rt.get_indexers([B]))
     assert [batch.indexer for batch in plan.batches] == [A, B]
     assert plan.dependencies == {A: (), B: (A,)}
     assert plan.batches[0].file_refs == refs
@@ -189,7 +189,7 @@ def test_plan_sub_batching_respects_max_parallel(
         indexer_types=[_make_indexer(db, MP)],
     )
 
-    plan = rt.prepare_and_create_plan(refs, rt.get_indexers([MP.get_name()]))
+    plan = rt.prepare_and_create_plan(refs, rt.get_indexers([MP]))
     assert len(plan.batches) == 1
     assert len(plan.batches[0].sub_batches) == 5
     assert all(len(chunk) <= 4 for chunk in plan.batches[0].sub_batches)
@@ -331,7 +331,7 @@ def test_stateful_resource_model_load_not_churned(
     )
 
     refs = _make_refs(db, stable_test_dir, 12)
-    rt.run_indexers(refs, rt.get_indexers([SummaryIndexer.get_name()]))
+    rt.run_indexers(refs, rt.get_indexers([SummaryIndexer]))
     assert llama.load_count == 1
     assert all(indexer.database.has_file(ref) for ref in refs)
     with (
@@ -382,7 +382,7 @@ def test_max_parallel_execution_bound(
     )
 
     refs = _make_refs(db, stable_test_dir, 12)
-    rt.run_indexers(refs, rt.get_indexers([ParallelIndexer.get_name()]))
+    rt.run_indexers(refs, rt.get_indexers([ParallelIndexer]))
     assert idx.peak == idx.max_parallel
     assert idx.active == 0
     assert all(idx.database.has_file(ref) for ref in refs)

@@ -65,7 +65,7 @@ def sample_file(tmp_path: Path) -> Path:
 def test_file_size_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
     root = runtime.db.add_root("main", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers([FileSizeIndexer.get_name()]))
+    runtime.run_indexer(ref, runtime.get_indexers([FileSizeIndexer]))
     out = runtime.get_indexer_result1(FileSizeIndexer, ref.hash)
 
     assert out.size_bytes == sample_file.stat().st_size
@@ -74,7 +74,7 @@ def test_file_size_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
 def test_file_stats_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
     root = runtime.db.add_root("root", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers([FileStatsIndexer.get_name()]))
+    runtime.run_indexer(ref, runtime.get_indexers([FileStatsIndexer]))
     out = runtime.get_indexer_result1(FileStatsIndexer, ref.hash)
 
     assert out.size_bytes == sample_file.stat().st_size
@@ -86,7 +86,7 @@ def test_full_text_indexer_with_reverser(
 ) -> None:
     root = runtime.db.add_root("root", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers([FullTextIndexer.get_name()]))
+    runtime.run_indexer(ref, runtime.get_indexers([FullTextIndexer]))
 
     text = sample_file.read_text()
     file_row = runtime.get_indexer_result1(FullTextIndexer, ref.hash)

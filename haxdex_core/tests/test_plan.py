@@ -2,80 +2,100 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
-from haxdex.services.core.db import IndexDatabase
-from haxdex.services.core.job_runtime import (
-    IndexRuntime,
-)
-from haxdex.services.core.job_types import (
+import pytest
+from beartype.typing import Any, Callable, Generator, cast
+from haxdex_core.database import IndexerStore
+from haxdex_core.db import IndexDatabase
+from haxdex_core.hash_cache import HashCache
+from haxdex_core.job_runtime import IndexRuntime
+from haxdex_core.job_types import (
     BaseIndexer,
     BaseIndexerConfig,
     BaseResource,
     BaseResourceConfig,
     RunContext,
 )
-from haxdex.services.core.types import (
-    IndexDocument,
-    IndexerOutput,
-    IndexerRequest,
-)
+from haxdex_core.types import IndexerRequest
 from pydantic import BaseModel
-from sqlalchemy import Engine
+from sqlalchemy import MetaData, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 
-class _DummyResult(IndexDocument):
-    value: str = "ok"
+@pytest.fixture
+def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
+    with IndexDatabase(
+        directory=tmp_path / "databases",
+        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
+    ) as database:
+        yield database
+
+
+def _make_table(name: str) -> type[DeclarativeBase]:
+    schema = MetaData()
+
+    class Base(DeclarativeBase):
+        metadata = schema
+
+    class Table(Base):
+        __tablename__ = name
+
+        hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+        value: Mapped[str] = mapped_column(String, nullable=False)
+
+    return Table
 
 
 def _make_indexer(
+    db: IndexDatabase,
     name: str,
-    index_cache_database: Engine,
-    required_resources: tuple[str, ...] = tuple(),
-    required_assets=tuple(),
-    max_parallel=1,
-):
+    required_resources: tuple[type[BaseResource], ...] = (),
+    required_assets: tuple[type[BaseIndexer], ...] = (),
+    max_parallel: int = 1,
+    can_run: Callable[[BaseIndexer, Path], bool] | None = None,
+) -> BaseIndexer:
+    table = _make_table(name)
 
-    _required_resources = required_resources
-    _required_assets = required_assets
-    _max_parallel = max_parallel
+    def run(
+        self,
+        ctx: RunContext,
+        request: IndexerRequest,
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
+    ) -> None:
+        file_hash = request.get_hash_str()
 
-    class _Idx(BaseIndexer):
-        asset_name = name
-        result_model = _DummyResult
-        required_resources = _required_resources
-        required_assets = _required_assets
-        max_parallel = _max_parallel
+        with (
+            self.database.transaction() as connection,
+            Session(bind=connection) as session,
+        ):
+            if session.get(table, file_hash) is not None:
+                return
 
-        def __init__(self, config: BaseIndexerConfig, database: Engine):
-            super().__init__(config=config, database=database)
+            session.add(table(hash=file_hash, value=name))
+            session.flush()
 
-        def run(self, ctx, request, resources, assets):
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=_DummyResult(hash=request.get_hash_str()),
-            )
+    attributes: dict[str, Any] = {
+        "required_assets": required_assets,
+        "required_resources": required_resources,
+        "max_parallel": max_parallel,
+        "run": run,
+    }
+    if can_run is not None:
+        attributes["can_run"] = can_run
 
-    return _Idx(config=_Idx.config_model(), database=index_cache_database)
+    indexer_type = type(
+        name,
+        (BaseIndexer[table, BaseIndexerConfig],),
+        attributes,
+    )
 
-
-def _make_resource(
-    key: str,
-    exclusive=False,
-    required_resources=(),
-):
-    _exclusive = exclusive
-    _required_resources = required_resources
-
-    class _Res(BaseResource):
-        resource_key = key
-        exclusive = _exclusive
-        required_resources = _required_resources
-
-        def handle(self, ctx, request: IndexerRequest, resources):
-            return _DummyResult(hash=request.get_hash_str())
-
-    return _Res(config=_Res.config_model())
+    return indexer_type(
+        database=db.open_indexer(indexer_type),
+        config=indexer_type.config_type(),
+    )
 
 
 def _touch(path: Path) -> None:
@@ -85,19 +105,17 @@ def _touch(path: Path) -> None:
 def test_plan_structure_3_files_2_indexers(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """3 files × 2 independent indexers → 2 batches of 3, topological order."""
     for i in range(3):
         _touch(stable_test_dir / f"f{i}.txt")
 
-    ctx = RunContext(db)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[
-            _make_indexer("a", index_cache_database=index_cache_database),
-            _make_indexer("b", index_cache_database=index_cache_database),
+            _make_indexer(db, "a"),
+            _make_indexer(db, "b"),
         ],
     )
     root = db.add_root("root", stable_test_dir)
@@ -106,27 +124,22 @@ def test_plan_structure_3_files_2_indexers(
     plan = rt.prepare_and_create_plan(files, rt.get_indexers())
     assert len(plan.batches) == 2
     assert all(len(b.file_refs) == 3 for b in plan.batches)
-    assert plan.batches[0].indexer_name == "a"
-    assert plan.batches[1].indexer_name == "b"
+    assert plan.batches[0].indexer.get_name() == "a"
+    assert plan.batches[1].indexer.get_name() == "b"
 
 
 def test_plan_topological_order(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """If indexer_b depends on indexer_a, plan must order a before b."""
     _touch(stable_test_dir / "f.txt")
-    ctx = RunContext(db)
+    idx_a = _make_indexer(db, "a")
+    idx_b = _make_indexer(db, "b", required_assets=(type(idx_a),))
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
-        indexer_types=[
-            _make_indexer("a", index_cache_database=index_cache_database),
-            _make_indexer(
-                "b", index_cache_database=index_cache_database, required_assets=("a",)
-            ),
-        ],
+        indexer_types=[idx_a, idx_b],
     )
     root = db.add_root("root", stable_test_dir)
     ref = db.as_ref(root, stable_test_dir / "f.txt")
@@ -138,23 +151,15 @@ def test_plan_topological_order(
 def test_plan_sub_batching(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """20 files with max_parallel=4 → 5 sub-batches of 4."""
     for i in range(20):
         _touch(stable_test_dir / f"f{i}.txt")
 
-    ctx = RunContext(db)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
-        indexer_types=[
-            _make_indexer(
-                "a",
-                max_parallel=4,
-                index_cache_database=index_cache_database,
-            )
-        ],
+        indexer_types=[_make_indexer(db, "a", max_parallel=4)],
     )
     root = db.add_root("root", stable_test_dir)
     files = [db.as_ref(root, stable_test_dir / f"f{i}.txt") for i in range(20)]
@@ -169,35 +174,18 @@ def test_plan_sub_batching(
 def test_plan_can_run_filter(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """Files that fail can_run are excluded from the batch."""
     _touch(stable_test_dir / "a.txt")
     _touch(stable_test_dir / "b.log")
 
-    class TxtOnly(BaseIndexer):
-        asset_name = "txt_only"
-        result_model = _DummyResult
+    def can_run(self, path: Path) -> bool:
+        return path.suffix == ".txt"
 
-        def can_run(self, path: Path) -> bool:
-            return path.suffix == ".txt"
-
-        def run(self, ctx, request: IndexerRequest, resources, assets):
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=_DummyResult(hash=request.get_hash_str()),
-            )
-
-    ctx = RunContext(db)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
-        indexer_types=[
-            TxtOnly(
-                config=TxtOnly.config_model(),
-                database=index_cache_database,
-            )
-        ],
+        indexer_types=[_make_indexer(db, "txt_only", can_run=can_run)],
     )
     root = db.add_root("root", stable_test_dir)
     files = [
@@ -206,177 +194,6 @@ def test_plan_can_run_filter(
     ]
     plan = rt.prepare_and_create_plan(files, rt.get_indexers())
     assert len(plan.batches[0].file_refs) == 1
-
-
-def test_exclusive_direct(db: IndexDatabase, index_cache_database: Engine):
-    """Two indexers directly requiring the same exclusive resource → cannot share."""
-    res_r = _make_resource("R", exclusive=True)
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("R",),
-        index_cache_database=index_cache_database,
-    )
-    idx_c = _make_indexer(
-        "c",
-        required_resources=("R",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_c],
-        resource_types=[res_r],
-    )
-    assert rt.can_share_batch("a", "c") is False
-
-
-def test_exclusive_transitive_different_consumers(
-    db: IndexDatabase,
-    index_cache_database: Engine,
-):
-    """A→B→R, C→D→R (R exclusive) → B≠D → cannot share."""
-    res_r = _make_resource("R", exclusive=True)
-    res_b = _make_resource("B", required_resources=("R",))
-    res_d = _make_resource("D", required_resources=("R",))
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_c = _make_indexer(
-        "c",
-        required_resources=("D",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_c],
-        resource_types=[res_r, res_b, res_d],
-    )
-    assert rt.can_share_batch("a", "c") is False
-
-
-def test_exclusive_transitive_same_consumer(
-    db: IndexDatabase, index_cache_database: Engine
-):
-    """A→B→R, C→B→R (R exclusive) → same direct consumer B → can share."""
-    res_r = _make_resource("R", exclusive=True)
-    res_b = _make_resource("B", required_resources=("R",))
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_c = _make_indexer(
-        "c",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_c],
-        resource_types=[res_r, res_b],
-    )
-    assert rt.can_share_batch("a", "c") is True
-
-
-def test_exclusive_transitive_via_multiple_resources(
-    db: IndexDatabase, index_cache_database: Engine
-):
-    """A→B→C→R and X→C→R (R exclusive) share same direct consumer C → can share."""
-    res_r = _make_resource("R", exclusive=True)
-    res_c = _make_resource("C", required_resources=("R",))
-    res_b = _make_resource("B", required_resources=("C",))
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_x = _make_indexer(
-        "x",
-        required_resources=("C",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_x],
-        resource_types=[res_r, res_c, res_b],
-    )
-    assert rt.can_share_batch("a", "x") is True
-
-
-def test_exclusive_transitive_via_multiple_indexers(
-    db: IndexDatabase, index_cache_database: Engine
-):
-    """A→B→R, C→B→R, D→E→R (R exclusive) → A,C compatible; A,D incompatible."""
-    res_r = _make_resource("R", exclusive=True)
-    res_b = _make_resource("B", required_resources=("R",))
-    res_e = _make_resource("E", required_resources=("R",))
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_c = _make_indexer(
-        "c",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_d = _make_indexer(
-        "d",
-        required_resources=("E",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_c, idx_d],
-        resource_types=[res_r, res_b, res_e],
-    )
-    assert rt.can_share_batch("a", "c") is True
-    assert rt.can_share_batch("a", "d") is False
-    assert rt.can_share_batch("c", "d") is False
-
-
-def test_exclusive_not_flagged_allows_sharing(
-    db: IndexDatabase, index_cache_database: Engine
-):
-    """Without exclusive=True, different direct consumers can share."""
-    res_r = _make_resource("R", exclusive=False)
-    res_b = _make_resource("B", required_resources=("R",))
-    res_d = _make_resource("D", required_resources=("R",))
-    idx_a = _make_indexer(
-        "a",
-        required_resources=("B",),
-        index_cache_database=index_cache_database,
-    )
-    idx_c = _make_indexer(
-        "c",
-        required_resources=("D",),
-        index_cache_database=index_cache_database,
-    )
-
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[idx_a, idx_c],
-        resource_types=[res_r, res_b, res_d],
-    )
-    assert rt.can_share_batch("a", "c") is True
 
 
 class _ModelRequest(BaseModel):
@@ -389,76 +206,93 @@ class _ModelResponse(BaseModel):
     result: str
 
 
-class StatefulModelResource(BaseResource):
-    resource_key = "model_server"
-    exclusive = True
-
+class StatefulModelResource(BaseResource[_ModelResponse, BaseResourceConfig]):
     def __init__(self, config: BaseResourceConfig):
         super().__init__(config=config)
-        self._current_model: str | None = None
-        self._load_count = 0
-        self._lock = threading.Lock()
+        self.current_model: str | None = None
+        self.load_count = 0
+        self.lock = threading.Lock()
 
-    def handle(self, ctx, request: _ModelRequest, resources):
-        with self._lock:
-            if self._current_model != request.model:
-                self._current_model = request.model
-                self._load_count += 1
-                time.sleep(0.02)  # simulate load latency
-        return _ModelResponse(model=request.model, result=f"processed:{request.text}")
+    def handle(
+        self,
+        ctx: RunContext,
+        request: BaseModel,
+        resources: dict[type[BaseResource], BaseResource],
+    ) -> _ModelResponse:
+        model_request = cast(_ModelRequest, request)
 
-    @property
-    def load_count(self) -> int:
-        return self._load_count
+        with self.lock:
+            if self.current_model != model_request.model:
+                self.current_model = model_request.model
+                self.load_count += 1
+                time.sleep(0.02)
+
+        return _ModelResponse(
+            model=model_request.model,
+            result=f"processed:{model_request.text}",
+        )
 
 
-class _SummaryResult(IndexDocument):
-    summary: str
+SUMMARY_SCHEMA = MetaData()
 
 
-class SummaryIndexer(BaseIndexer):
-    asset_name = "summary"
-    result_model = _SummaryResult
-    required_resources = ("model_server",)
+class SUMMARY_BASE(DeclarativeBase):
+    metadata = SUMMARY_SCHEMA
+
+
+class SummaryResult(SUMMARY_BASE):
+    __tablename__ = "summary"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    summary: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class SummaryIndexer(BaseIndexer[SummaryResult, BaseIndexerConfig]):
+    required_resources = (StatefulModelResource,)
     max_parallel = 4
 
     def run(
         self,
         ctx: RunContext,
         request: IndexerRequest,
-        resources: dict[str, BaseResource],
-        assets: dict[str, object],
-    ):
-        resp = resources["model_server"].handle(
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
+    ) -> None:
+        resp = resources[StatefulModelResource].handle(
             ctx,
             _ModelRequest(model="gemma-26b", text="x"),
             resources,
         )
-        return IndexerOutput(
-            indexer_id=self.asset_name,
-            result=_SummaryResult(
-                summary=resp.result,
-                hash=request.get_hash_str(),
-            ),
-        )
+
+        with (
+            self.database.transaction() as connection,
+            Session(bind=connection) as session,
+        ):
+            session.add(
+                SummaryResult(
+                    hash=request.get_hash_str(),
+                    summary=resp.result,
+                )
+            )
+            session.flush()
 
 
 def test_stateful_resource_no_churn_within_batch(
-    db: IndexDatabase, stable_test_dir: Path, index_cache_database: Engine
+    db: IndexDatabase,
+    stable_test_dir: Path,
 ):
     """20 files in one batch requesting the same model → load_model called once."""
     for i in range(20):
         (stable_test_dir / f"f{i}.txt").write_text(f"doc {i}")
 
-    model_res = StatefulModelResource(config=StatefulModelResource.config_model())
-    ctx = RunContext(db)
+    model_res = StatefulModelResource(config=StatefulModelResource.config_type())
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[
             SummaryIndexer(
-                config=SummaryIndexer.config_model(),
-                database=index_cache_database,
+                database=db.open_indexer(SummaryIndexer),
+                config=SummaryIndexer.config_type(),
             )
         ],
         resource_types=[model_res],
@@ -470,126 +304,67 @@ def test_stateful_resource_no_churn_within_batch(
     assert model_res.load_count == 1
 
 
-def test_stateful_resource_churn_across_models(
+def _make_summary_indexer(
     db: IndexDatabase,
-    stable_test_dir: Path,
-    index_cache_database: Engine,
-):
-    """Two batches requesting different models → load_model called twice."""
+    name: str,
+    model: str,
+    max_parallel: int = 2,
+) -> BaseIndexer:
+    table = _make_table(name)
 
-    class DualSummaryIndexerConfig(BaseIndexerConfig, extra="forbid"):
-        model: str = "gemma-26b"
+    def run(
+        self,
+        ctx: RunContext,
+        request: IndexerRequest,
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
+    ) -> None:
+        resp = resources[StatefulModelResource].handle(
+            ctx,
+            _ModelRequest(model=model, text="x"),
+            resources,
+        )
 
-    class DualSummaryIndexer(BaseIndexer):
-        asset_name = "dual_summary"
-        result_model = _SummaryResult
-        required_resources = ("model_server",)
-        max_parallel = 2
-        config_model = DualSummaryIndexerConfig
-
-        config: DualSummaryIndexerConfig
-
-        def __init__(self, database: Engine, config: DualSummaryIndexerConfig):
-            super().__init__(config=config, database=database)
-
-        def run(self, ctx, request, resources, assets):
-            resp = resources["model_server"].handle(
-                ctx,
-                _ModelRequest(model="gemma-26b", text="sample"),
-                resources,
-            )
-
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=_SummaryResult(
-                    summary=resp.result,
+        with (
+            self.database.transaction() as connection,
+            Session(bind=connection) as session,
+        ):
+            session.add(
+                table(
                     hash=request.get_hash_str(),
-                ),
+                    value=resp.result,
+                )
             )
+            session.flush()
 
-    model_res = StatefulModelResource(config=StatefulModelResource.config_model())
-    ctx = RunContext(db)
-    rt = IndexRuntime(
-        ctx=ctx,
-        db=db,
-        indexer_types=[
-            DualSummaryIndexer(
-                config=DualSummaryIndexerConfig(model="gemma-26b"),
-                database=index_cache_database,
-            ),
-            DualSummaryIndexer(
-                config=DualSummaryIndexerConfig(model="llama-70b"),
-                database=index_cache_database,
-            ),
-        ],
-        resource_types=[model_res],
+    indexer_type = type(
+        name,
+        (BaseIndexer[table, BaseIndexerConfig],),
+        {
+            "required_resources": (StatefulModelResource,),
+            "max_parallel": max_parallel,
+            "run": run,
+        },
     )
-    # Two indexer instances with same asset_name — use separate names instead
-    # Actually we need different asset_names for different models:
-    pass  # see test below
+
+    return indexer_type(
+        database=db.open_indexer(indexer_type),
+        config=indexer_type.config_type(),
+    )
 
 
 def test_stateful_resource_churn_across_batches(
-    db: IndexDatabase, stable_test_dir: Path, index_cache_database: Engine
+    db: IndexDatabase,
+    stable_test_dir: Path,
 ):
-    """Two indexer types requesting different models from same exclusive resource."""
-
-    class SummaryA(BaseIndexer):
-        asset_name = "summary_a"
-        result_model = _SummaryResult
-        required_resources = ("model_server",)
-        max_parallel = 2
-
-        def run(self, ctx, request, resources, assets):
-            resp = resources["model_server"].handle(
-                ctx,
-                _ModelRequest(model="gemma-26b", text="x"),
-                resources,
-            )
-
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=_SummaryResult(
-                    summary=resp.result,
-                    hash=request.get_hash_str(),
-                ),
-            )
-
-    class SummaryB(BaseIndexer):
-        asset_name = "summary_b"
-        result_model = _SummaryResult
-        required_resources = ("model_server",)
-        max_parallel = 2
-
-        def run(self, ctx, request, resources, assets):
-            resp = resources["model_server"].handle(
-                ctx,
-                _ModelRequest(model="llama-70b", text="x"),
-                resources,
-            )
-
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=_SummaryResult(
-                    summary=resp.result,
-                    hash=request.get_hash_str(),
-                ),
-            )
-
-    model_res = StatefulModelResource(config=StatefulModelResource.config_model())
-    ctx = RunContext(db)
+    """Two indexer types requesting different models from same resource."""
+    model_res = StatefulModelResource(config=StatefulModelResource.config_type())
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[
-            SummaryA(
-                config=SummaryA.config_model(),
-                database=index_cache_database,
-            ),
-            SummaryB(
-                config=SummaryB.config_model(),
-                database=index_cache_database,
-            ),
+            _make_summary_indexer(db, "summary_a", "gemma-26b"),
+            _make_summary_indexer(db, "summary_b", "llama-70b"),
         ],
         resource_types=[model_res],
     )
@@ -601,201 +376,235 @@ def test_stateful_resource_churn_across_batches(
     assert model_res.load_count == 2
 
 
-class _ParallelResult(IndexDocument):
-    idx: int
+@dataclass
+class _ConcurrencyState:
+    current: int = 0
+    max_concurrent: int = 0
 
 
-class ParallelIndexer(BaseIndexer):
-    asset_name = "parallel_test"
-    result_model = _ParallelResult
-    max_parallel = 4
+def _make_parallel_indexer(
+    db: IndexDatabase,
+    name: str,
+    max_parallel: int,
+) -> tuple[BaseIndexer, _ConcurrencyState]:
+    table = _make_table(name)
+    state = _ConcurrencyState()
+    lock = threading.Lock()
 
-    def __init__(self, config: BaseIndexerConfig, database: Engine):
-        super().__init__(config=config, database=database)
-        self._current = 0
-        self._max_concurrent = 0
-        self._lock = threading.Lock()
-
-    def run(self, ctx, request, resources, assets):
-        with self._lock:
-            self._current += 1
-            self._max_concurrent = max(self._max_concurrent, self._current)
+    def run(
+        self,
+        ctx: RunContext,
+        request: IndexerRequest,
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
+    ) -> None:
+        with lock:
+            state.current += 1
+            state.max_concurrent = max(state.max_concurrent, state.current)
         time.sleep(0.05)
-        with self._lock:
-            self._current -= 1
-        return IndexerOutput(
-            indexer_id=self.asset_name,
-            result=_ParallelResult(idx=0, hash="4589ABCD" * 8),
-        )
+        with lock:
+            state.current -= 1
 
-    @property
-    def max_concurrent(self) -> int:
-        return self._max_concurrent
+        with (
+            self.database.transaction() as connection,
+            Session(bind=connection) as session,
+        ):
+            session.add(table(hash=request.get_hash_str(), value=name))
+            session.flush()
+
+    indexer_type = type(
+        name,
+        (BaseIndexer[table, BaseIndexerConfig],),
+        {
+            "max_parallel": max_parallel,
+            "run": run,
+        },
+    )
+
+    indexer = indexer_type(
+        database=db.open_indexer(indexer_type),
+        config=indexer_type.config_type(),
+    )
+    return indexer, state
 
 
 def test_parallel_execution_respects_max_parallel(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """20 files with max_parallel=4 → at most 4 concurrent executions."""
     for i in range(20):
         (stable_test_dir / f"f{i}.txt").write_text("x")
 
-    indexer = ParallelIndexer(
-        config=ParallelIndexer.config_model(),
-        database=index_cache_database,
-    )
-    ctx = RunContext(db)
+    indexer, state = _make_parallel_indexer(db, "parallel_test", max_parallel=4)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[indexer],
-        resource_types=[],
     )
     root = db.add_root("root", stable_test_dir)
     files = [db.as_ref(root, stable_test_dir / f"f{i}.txt") for i in range(20)]
 
     rt.run_indexers(files, [indexer])
-    assert indexer.max_concurrent == 4
+    assert state.max_concurrent == 4
 
 
 def test_parallel_execution_max_parallel_1(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """max_parallel=1 → never more than 1 concurrent."""
-
-    class SerialIndexer(ParallelIndexer):
-        asset_name = "serial_test"
-        max_parallel = 1
-
     for i in range(10):
         (stable_test_dir / f"f{i}.txt").write_text("x")
 
-    indexer = SerialIndexer(
-        config=SerialIndexer.config_model(),
-        database=index_cache_database,
-    )
-    ctx = RunContext(db)
+    indexer, state = _make_parallel_indexer(db, "serial_test", max_parallel=1)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[indexer],
-        resource_types=[],
     )
     root = db.add_root("root", stable_test_dir)
     files = [db.as_ref(root, stable_test_dir / f"f{i}.txt") for i in range(10)]
 
-    rt.run_indexers(files, rt.get_indexers(["serial_test"]))
-    assert indexer.max_concurrent == 1
+    rt.run_indexers(files, rt.get_indexers([type(indexer)]))
+    assert state.max_concurrent == 1
+
+
+class ReqA(BaseModel):
+    text: str
+
+
+class RespA(BaseModel):
+    value: str
+
+
+class ReqB(BaseModel):
+    text: str
+
+
+class RespB(BaseModel):
+    value: str
+
+
+class ResourceA(BaseResource[RespA, BaseResourceConfig]):
+    def handle(
+        self,
+        ctx: RunContext,
+        request: BaseModel,
+        resources: dict[type[BaseResource], BaseResource],
+    ) -> RespA:
+        req_a = cast(ReqA, request)
+        return RespA(value=f"A:{req_a.text}")
+
+
+class ResourceB(BaseResource[RespB, BaseResourceConfig]):
+    required_resources = (ResourceA,)
+
+    def handle(
+        self,
+        ctx: RunContext,
+        request: BaseModel,
+        resources: dict[type[BaseResource], BaseResource],
+    ) -> RespB:
+        req_b = cast(ReqB, request)
+        resp_a = resources[ResourceA].handle(ctx, ReqA(text=req_b.text), resources)
+        return RespB(value=f"B({resp_a.value})")
+
+
+DEP_SCHEMA = MetaData()
+
+
+class DEP_BASE(DeclarativeBase):
+    metadata = DEP_SCHEMA
+
+
+class DepResult(DEP_BASE):
+    __tablename__ = "dep_result"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class DepIndexer(BaseIndexer[DepResult, BaseIndexerConfig]):
+    required_resources = (ResourceB,)
+
+    def run(
+        self,
+        ctx: RunContext,
+        request: IndexerRequest,
+        resources: dict[type[BaseResource], BaseResource],
+        assets: dict[type[BaseIndexer], IndexerStore],
+    ) -> None:
+        resp = resources[ResourceB].handle(ctx, ReqB(text="hello"), resources)
+
+        with (
+            self.database.transaction() as connection,
+            Session(bind=connection) as session,
+        ):
+            session.add(
+                DepResult(
+                    hash=request.get_hash_str(),
+                    value=resp.value,
+                )
+            )
+            session.flush()
 
 
 def test_resource_dependency_chain(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """Resource B depends on resource A; indexer calls B which calls A."""
-
-    class ReqA(BaseModel):
-        text: str
-
-    class RespA(IndexDocument):
-        value: str
-
-    class ReqB(BaseModel):
-        text: str
-
-    class RespB(IndexDocument):
-        value: str
-
-    class ResourceA(BaseResource):
-        resource_key = "res_a"
-
-        def handle(self, ctx, request: ReqA, resources):
-            return RespA(value=f"A:{request.text}", hash="0394" * 16)
-
-    class ResourceB(BaseResource):
-        resource_key = "res_b"
-        required_resources = ("res_a",)
-
-        def handle(self, ctx, request: ReqB, resources):
-            resp_a = resources["res_a"].handle(ctx, ReqA(text=request.text), resources)
-            return RespB(value=f"B({resp_a.value})", hash="9E99" * 16)
-
-    class DepResult(IndexDocument):
-        value: str
-
-    class DepIndexer(BaseIndexer):
-        asset_name = "dep_idx"
-        result_model = DepResult
-        required_resources = ("res_b",)
-
-        def run(self, ctx, request, resources, assets):
-            resp = resources["res_b"].handle(ctx, ReqB(text="hello"), resources)
-            return IndexerOutput(
-                indexer_id=self.asset_name,
-                result=DepResult(value=resp.value, hash="0020" * 16),
-            )
-
     _touch(stable_test_dir / "f.txt")
-    ctx = RunContext(db)
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
         indexer_types=[
             DepIndexer(
-                config=DepIndexer.config_model(),
-                database=index_cache_database,
+                database=db.open_indexer(DepIndexer),
+                config=DepIndexer.config_type(),
             )
         ],
         resource_types=[
-            ResourceA(config=ResourceA.config_model()),
-            ResourceB(config=ResourceB.config_model()),
+            ResourceA(config=ResourceA.config_type()),
+            ResourceB(config=ResourceB.config_type()),
         ],
     )
     root = db.add_root("root", stable_test_dir)
     ref = db.as_ref(root, stable_test_dir / "f.txt")
-    rt.run_indexer(ref, rt.get_indexers(["dep_idx"]))
-    out = rt.get_indexer_result(ref, DepIndexer.asset_name)
-    assert isinstance(out.result, DepIndexer.result_model)
-    assert isinstance(out.result, DepResult)
-    assert out.result
-    assert out.result.value == "B(A:hello)"
+    rt.run_indexer(ref, rt.get_indexers([DepIndexer]))
+    out = rt.get_indexer_result1(DepIndexer, ref.hash)
+    assert out.value == "B(A:hello)"
 
 
 def test_plan_is_inspectable_and_rearrangeable(
     db: IndexDatabase,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ):
     """Plan can be inspected and reordered before execution."""
     for i in range(5):
         _touch(stable_test_dir / f"f{i}.txt")
 
-    ctx = RunContext(db)
+    idx_a = _make_indexer(db, "a")
+    idx_b = _make_indexer(db, "b")
     rt = IndexRuntime(
-        ctx=ctx,
+        ctx=RunContext(db),
         db=db,
-        indexer_types=[
-            _make_indexer("a", index_cache_database=index_cache_database),
-            _make_indexer("b", index_cache_database=index_cache_database),
-        ],
+        indexer_types=[idx_a, idx_b],
     )
     root = db.add_root("root", stable_test_dir)
     files = [db.as_ref(root, stable_test_dir / f"f{i}.txt") for i in range(5)]
 
-    plan = rt.prepare_and_create_plan(files, rt.get_indexers(["a", "b"]))
+    plan = rt.prepare_and_create_plan(
+        files,
+        rt.get_indexers([type(idx_a), type(idx_b)]),
+    )
     assert plan.total_runs() == 10
     assert plan.get_indexer_names() == ["a", "b"]
 
-    # Rearrange: reverse batch order
     plan.batches.reverse()
     assert plan.get_indexer_names() == ["b", "a"]
 
-    # Execute rearranged plan
     rt.execute_plan(plan)
-    assert rt.db.has_indexer_result(files[0], "a")
-    assert rt.db.has_indexer_result(files[0], "b")
+    assert rt.db.has_indexer_result(files[0], idx_a)
+    assert rt.db.has_indexer_result(files[0], idx_b)

@@ -93,8 +93,8 @@ py_validate target *args:
         {{args}}
 
 
-# rm -rf /tmp/verify_pkg_*
 validate_all *args:
+    rm -rf /tmp/verify_pkg_*
     just py_validate haxdex_view_tree {{args}}
     just py_validate haxdex_action {{args}}
     just py_validate haxdex_cli {{args}}
