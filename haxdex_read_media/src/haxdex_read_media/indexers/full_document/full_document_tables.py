@@ -29,6 +29,12 @@ class FULL_DOCUMENT_BASE(DeclarativeBase):
 
 
 class FullDocumentFile(FULL_DOCUMENT_BASE):
+    """
+    Main table for the files; the full text indexing parses the incoming document and
+    maps it into a subset of markup and structure with a consistent representation for all
+    document elements.
+    """
+
     __tablename__ = "document_block"
 
     hash: Mapped[str] = mapped_column(

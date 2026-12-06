@@ -5,7 +5,8 @@ from pathlib import Path
 
 import glom
 import pytest
-from beartype.typing import Any, TypeVar, cast
+from beartype.typing import Any, TypeVar
+from haxdex_core.db import IndexDatabase
 from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.utils import dump_with_type
 from haxdex_read_media.indexers.chunk_indexing.chunking import (
@@ -16,9 +17,11 @@ from haxdex_read_media.indexers.chunk_indexing.chunking import (
 from haxdex_read_media.indexers.chunk_indexing.file_summary import (
     FileSummaryIndexerResult,
 )
+from haxdex_read_media.indexers.chunk_indexing.full_text import FullTextIndexer
 from haxdex_read_media.indexers.file_size import (
     FileSizeIndexer,
 )
+from haxdex_read_media.indexers.file_stats import FileStatsIndexer
 from haxdex_read_media.resources.text_summary import SummaryChunk
 from loguru import logger
 from pydantic import BaseModel
@@ -67,15 +70,11 @@ def test_file_size_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
 def test_file_stats_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
     root = runtime.db.add_root("root", sample_file)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers(["file_stats"]))
-    out = runtime.get_indexer_result(ref.hash, "file_stats")
+    runtime.run_indexer(ref, runtime.get_indexers([FileStatsIndexer]))
+    out = runtime.get_indexer_result1(FileStatsIndexer, ref.hash)
 
-    assert out.indexer_id == "file_stats"
-    assert (
-        cast(FileStatsIndexerResult, out.result).size_bytes
-        == sample_file.stat().st_size
-    )
-    assert cast(FileStatsIndexerResult, out.result).mtime == sample_file.stat().st_mtime
+    assert out.size_bytes == sample_file.stat().st_size
+    assert out.mtime == sample_file.stat().st_mtime
 
 
 def test_full_text_indexer_with_reverser(
@@ -83,10 +82,9 @@ def test_full_text_indexer_with_reverser(
 ) -> None:
     root = runtime.db.add_root("root", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers(["full_text"]))
-    out = runtime.get_indexer_result(ref, "full_text")
+    runtime.run_indexer(ref, runtime.get_indexers([FullTextIndexer]))
+    out = runtime.get_indexer_result1(FullTextIndexer, ref)
 
-    assert isinstance(out.result, FullTextIndexerResult)
     text = sample_file.read_text()
 
     logger.debug("dump with type")
@@ -96,7 +94,7 @@ def test_full_text_indexer_with_reverser(
         return getattr(obj, field) == value
 
     main_file = glom.glom(
-        out.result.documents,
+        out.documents,
         glom.Iter().first(
             # NOTE: adding `cast`, or moving the handling to the separate function has not
             # here, the typing error from pylanc still pops up, no matter what I do.
@@ -161,7 +159,7 @@ def test_db_indexer_result_uniqueness(
         database=index_cache_database,
     )
     db.ensure_collections([idx])
-    db.truncate_all(["file_size"])
+    db.truncate_all([FileSizeIndexer])
     db.store_indexer_output(
         ref_a,
         IndexerOutput(

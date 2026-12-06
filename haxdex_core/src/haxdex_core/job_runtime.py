@@ -16,6 +16,8 @@ from haxdex_core.job_types import (
     BaseIndexerConfig,
     BaseIndexerOrInstance,
     BaseResource,
+    IndexerId,
+    ResourceId,
     RunContext,
 )
 from haxdex_core.types import AnyFileRef, FileRef, IndexerRequest
@@ -30,12 +32,12 @@ class PreparedFile:
 
     ref: FileRef
     path: Path
-    eligible_indexers: frozenset[type[BaseIndexer]]
+    eligible_indexers: frozenset[IndexerId]
 
 
 @dataclass(frozen=True)
 class PlannedIndexerBatch:
-    indexer: type[BaseIndexer]
+    indexer: IndexerId
     file_refs: list[FileRef]
     sub_batches: list[list[FileRef]]
 
@@ -43,7 +45,7 @@ class PlannedIndexerBatch:
 @dataclass(frozen=True)
 class ExecutionPlan:
     batches: list[PlannedIndexerBatch]
-    dependencies: dict[type[BaseIndexer], tuple[type[BaseIndexer], ...]]
+    dependencies: dict[IndexerId, tuple[IndexerId, ...]]
 
     def total_runs(self) -> int:
         return sum(len(batch.file_refs) for batch in self.batches)
@@ -88,7 +90,7 @@ class IndexRuntime:
         self.ctx = ctx
         self.db = db
 
-        self._indexer_instances: dict[type[BaseIndexer], BaseIndexer] = {}
+        self._indexer_instances: dict[IndexerId, BaseIndexer] = {}
         for indexer in indexer_types:
             indexer_type = type(indexer)
             if indexer_type in self._indexer_instances:
@@ -101,7 +103,7 @@ class IndexRuntime:
 
             self._indexer_instances[indexer_type] = indexer
 
-        self._resource_instances: dict[type[BaseResource], BaseResource] = {}
+        self._resource_instances: dict[ResourceId, BaseResource] = {}
         for resource in resource_types:
             resource_type = type(resource)
             if resource_type in self._resource_instances:
@@ -110,7 +112,7 @@ class IndexRuntime:
                 )
             self._resource_instances[resource_type] = resource
 
-        self._indexer_by_name: dict[str, type[BaseIndexer]] = {}
+        self._indexer_by_name: dict[str, IndexerId] = {}
         for indexer_type in self._indexer_instances:
             name = indexer_type.get_name()
             existing = self._indexer_by_name.get(name)
@@ -170,7 +172,7 @@ class IndexRuntime:
                     f"{sorted(required.get_name() for required in missing_resources)}"
                 )
 
-    def _resolve_indexer_name(self, name: str) -> type[BaseIndexer]:
+    def _resolve_indexer_name(self, name: str) -> IndexerId:
         indexer_type = self._indexer_by_name.get(name)
         if indexer_type is None:
             raise KeyError(
@@ -181,9 +183,9 @@ class IndexRuntime:
 
     def _expand_requested(
         self,
-        indexer_types: Sequence[type[BaseIndexer]],
-    ) -> set[type[BaseIndexer]]:
-        needed: set[type[BaseIndexer]] = set()
+        indexer_types: Sequence[IndexerId],
+    ) -> set[IndexerId]:
+        needed: set[IndexerId] = set()
         stack = list(indexer_types)
 
         while stack:
@@ -199,8 +201,8 @@ class IndexRuntime:
 
     def _requested_order(
         self,
-        indexer_types: Sequence[type[BaseIndexer]],
-    ) -> list[type[BaseIndexer]]:
+        indexer_types: Sequence[IndexerId],
+    ) -> list[IndexerId]:
         requested = self._expand_requested(indexer_types)
         return [
             indexer_type
@@ -211,8 +213,8 @@ class IndexRuntime:
     def _resources_for_indexer(
         self,
         indexer: BaseIndexer,
-    ) -> dict[type[BaseResource], BaseResource]:
-        needed: set[type[BaseResource]] = set()
+    ) -> dict[ResourceId, BaseResource]:
+        needed: set[ResourceId] = set()
         stack = list(indexer.required_resources)
 
         while stack:
@@ -231,7 +233,7 @@ class IndexRuntime:
 
     def get_indexers(
         self,
-        names: Sequence[str] | None = None,
+        names: Sequence[IndexerId] | None = None,
     ) -> list[BaseIndexer]:
         if names is None:
             selected = self._indexer_order
@@ -240,8 +242,8 @@ class IndexRuntime:
 
         return [self._indexer_instances[indexer_type] for indexer_type in selected]
 
-    def get_indexer(self, name: str) -> BaseIndexer:
-        return self._indexer_instances[self._resolve_indexer_name(name)]
+    def get_indexer(self, name: IndexerId) -> BaseIndexer:
+        return self._indexer_instances[name]
 
     def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
         self,
@@ -336,7 +338,7 @@ class IndexRuntime:
 
     def _validate_plan(self, plan: ExecutionPlan) -> None:
         scheduled = {batch.indexer for batch in plan.batches}
-        completed: set[type[BaseIndexer]] = set()
+        completed: set[IndexerId] = set()
 
         for batch in plan.batches:
             indexer_type = batch.indexer

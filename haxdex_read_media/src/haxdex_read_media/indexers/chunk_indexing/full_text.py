@@ -53,13 +53,14 @@ class FULL_TEXT_BASE(DeclarativeBase):
 
 
 class FullTextFile(FULL_TEXT_BASE):
+    """
+    Main table for the processed files; the full text indexing breaks down the document
+    into a flat series of chunks and normalizes all the text into the FuleTextChunk.text
+    """
+
     __tablename__ = "full_text"
 
-    hash: Mapped[str] = mapped_column(
-        String(64),
-        nullable=False,
-        unique=True,
-    )
+    hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
 
     @declared_attr
     def id(cls) -> Mapped[int]:
@@ -75,10 +76,7 @@ class FullTextChunk(FULL_TEXT_BASE):
         return duck_id_autoincrement(cls)
 
     file_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("full_text.id"),
-        nullable=False,
-        index=True,
+        Integer, ForeignKey("full_text.id"), nullable=False, index=True
     )
     hash: Mapped[str] = mapped_column(String(64), nullable=False)
     index: Mapped[int] = mapped_column(Integer, nullable=False)

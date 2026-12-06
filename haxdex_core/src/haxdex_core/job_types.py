@@ -301,10 +301,14 @@ type BaseIndexerOrInstance[
     C: BaseIndexerConfig,
 ] = type[BaseIndexer[T, C]] | BaseIndexer[T, C]
 
+type IndexerId = type[BaseIndexer]
+type ResourceId = type[BaseResource]
+
 
 def normalize_indexer_ref[T: DeclarativeBase, C: BaseIndexerConfig](
     value: BaseIndexerOrInstance[T, C],
 ) -> type[BaseIndexer[T, C]]:
+    "Map the type-or-value to the type"
     if isinstance(value, type):
         return value
 
