@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from beartype.typing import Any, Callable, cast
+from haxdex_core.core_tests import db as db  # noqa
 from haxdex_core.database import IndexerStore
 from haxdex_core.db import IndexDatabase
 from haxdex_core.job_runtime import IndexRuntime

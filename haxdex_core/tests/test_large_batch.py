@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from haxdex_core.core_tests import db as db  # noqa
 from haxdex_core.db import IndexDatabase
 from haxdex_core.job_runtime import IndexRuntime
 from hstd_py_lib.pydantic_utils import first_by_field_value

@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 from beartype import beartype
-from beartype.typing import Iterator
+from beartype.typing import cast
+from haxdex_core.core_tests import db as db  # noqa
 from haxdex_core.database import IndexerStore
 from haxdex_core.db import IndexDatabase
-from haxdex_core.hash_cache import HashCache
 from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.job_types import (
     BaseIndexer,
@@ -48,15 +48,6 @@ class SummaryRecord(SUMMARY_BASE):
     summary: Mapped[str] = mapped_column(String, nullable=False)
 
 
-@pytest.fixture
-def db(tmp_path: Path) -> Iterator[IndexDatabase]:
-    with IndexDatabase(
-        directory=tmp_path / "databases",
-        hash_cache=HashCache(database_path=tmp_path / "hashes.sqlite"),
-    ) as database:
-        yield database
-
-
 @beartype
 def _make_refs(db: IndexDatabase, stable_test_dir: Path, n: int) -> list[FileRef]:
     root = db.add_root("root", stable_test_dir)
@@ -92,11 +83,12 @@ class _EchoResource(BaseResource[_EchoResponse, BaseResourceConfig]):
     def handle(
         self,
         ctx: RunContext,
-        request: _EchoRequest,
+        request: BaseModel,
         resources: dict[type[BaseResource], BaseResource],
     ) -> _EchoResponse:
-        self.calls.append(request.value)
-        return _EchoResponse(value=request.value)
+        echo_request = cast(_EchoRequest, request)
+        self.calls.append(echo_request.value)
+        return _EchoResponse(value=echo_request.value)
 
 
 class _NestedEchoResource(BaseResource[_EchoResponse, BaseResourceConfig]):
@@ -105,7 +97,7 @@ class _NestedEchoResource(BaseResource[_EchoResponse, BaseResourceConfig]):
     def handle(
         self,
         ctx: RunContext,
-        request: _EchoRequest,
+        request: BaseModel,
         resources: dict[type[BaseResource], BaseResource],
     ) -> _EchoResponse:
         return resources[_EchoResource].handle(ctx, request, resources)
@@ -117,7 +109,7 @@ class _OtherNestedEchoResource(BaseResource[_EchoResponse, BaseResourceConfig]):
     def handle(
         self,
         ctx: RunContext,
-        request: _EchoRequest,
+        request: BaseModel,
         resources: dict[type[BaseResource], BaseResource],
     ) -> _EchoResponse:
         return resources[_EchoResource].handle(ctx, request, resources)
@@ -273,14 +265,15 @@ def test_stateful_resource_model_load_not_churned(
         def handle(
             self,
             ctx: RunContext,
-            request: LlamaRequest,
+            request: BaseModel,
             resources: dict[type[BaseResource], BaseResource],
         ) -> LlamaResponse:
+            llama_request = cast(LlamaRequest, request)
             with self.lock:
-                if self.current_model != request.model:
-                    self.current_model = request.model
+                if self.current_model != llama_request.model:
+                    self.current_model = llama_request.model
                     self.load_count += 1
-            return LlamaResponse(text=f"{request.model}:{request.prompt}")
+            return LlamaResponse(text=f"{llama_request.model}:{llama_request.prompt}")
 
     class Gemma(BaseResource[LlamaResponse, BaseResourceConfig]):
         required_resources = (Llama,)
@@ -288,12 +281,13 @@ def test_stateful_resource_model_load_not_churned(
         def handle(
             self,
             ctx: RunContext,
-            request: GemmaRequest,
+            request: BaseModel,
             resources: dict[type[BaseResource], BaseResource],
         ) -> LlamaResponse:
+            gemma_request = cast(GemmaRequest, request)
             return resources[Llama].handle(
                 ctx,
-                LlamaRequest(model="gemma-26b", prompt=request.prompt),
+                LlamaRequest(model="gemma-26b", prompt=gemma_request.prompt),
                 resources,
             )
 
