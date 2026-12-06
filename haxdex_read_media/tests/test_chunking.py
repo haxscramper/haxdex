@@ -25,10 +25,9 @@ def _para(text: str, file_hash: str) -> fd.Paragraph:
     )
 
 
-def _heading(text: str, file_hash: str, level: int = 1) -> fd.Heading:
+def _heading(text: str, level: int = 1) -> fd.Heading:
     return fd.build(
         fd.Heading,
-        file_hash=file_hash,
         props=fd.HeadingProps(level=level),
         content=fd.inline_nodes_to_content([fd.StyledText(text=text)]),
     )
