@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+import types
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,10 +77,13 @@ def _make_indexer(
     if can_run is not None:
         attributes["can_run"] = can_run
 
-    indexer_type = type(
+    def populate(namespace: dict[str, Any]) -> None:
+        namespace.update(attributes)
+
+    indexer_type = types.new_class(
         name,
         (BaseIndexer[table, BaseIndexerConfig],),
-        attributes,
+        exec_body=populate,
     )
 
     return indexer_type(
@@ -327,14 +331,15 @@ def _make_summary_indexer(
             )
             session.flush()
 
-    indexer_type = type(
+    def populate(namespace: dict[str, Any]) -> None:
+        namespace["required_resources"] = (StatefulModelResource,)
+        namespace["max_parallel"] = max_parallel
+        namespace["run"] = run
+
+    indexer_type = types.new_class(
         name,
         (BaseIndexer[table, BaseIndexerConfig],),
-        {
-            "required_resources": (StatefulModelResource,),
-            "max_parallel": max_parallel,
-            "run": run,
-        },
+        exec_body=populate,
     )
 
     return indexer_type(
@@ -402,13 +407,14 @@ def _make_parallel_indexer(
             session.add(table(hash=request.get_hash_str(), value=name))
             session.flush()
 
-    indexer_type = type(
+    def populate(namespace: dict[str, Any]) -> None:
+        namespace["max_parallel"] = max_parallel
+        namespace["run"] = run
+
+    indexer_type = types.new_class(
         name,
         (BaseIndexer[table, BaseIndexerConfig],),
-        {
-            "max_parallel": max_parallel,
-            "run": run,
-        },
+        exec_body=populate,
     )
 
     indexer = indexer_type(
