@@ -2,6 +2,7 @@ import enum
 import json
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -369,3 +370,8 @@ def ident_to_upper_snake(value: str) -> str:
     PascalCase -> PASCAL_CASE
     """
     return "_".join(it.upper() for it in split_identifier(value))
+
+
+@beartype
+def sort_types[T: type](values: Iterable[T]) -> list[T]:
+    return sorted(values, key=lambda it: it.__qualname__)

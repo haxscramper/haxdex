@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
@@ -50,9 +51,13 @@ class ExecutionPlan:
     def total_runs(self) -> int:
         return sum(len(batch.file_refs) for batch in self.batches)
 
-    def get_indexer_names(self) -> list[str]:
-        # TODO: Return list of indexer ids instead of the names.
-        return [batch.indexer.get_name() for batch in self.batches]
+    def get_indexer_ids(self) -> list[IndexerId]:
+        "Get all indexers that would be executed in this plan"
+        return [batch.indexer for batch in self.batches]
+
+    def get_indexer_type_names(self) -> list[str]:
+        "Get the names of the indexers in the text form; only use for testing"
+        return [t.get_name() for t in self.get_indexer_ids()]
 
     def to_text(self) -> str:
         lines = ["ExecutionPlan", f"  batches: {len(self.batches)}"]
@@ -305,15 +310,28 @@ class IndexRuntime:
                 continue
 
             chunk_size = indexer.max_parallel
-            chunks = [
-                refs[start : start + chunk_size]
-                for start in range(0, len(refs), chunk_size)
-            ]
+            buckets: dict[str, deque[FileRef]] = {}
+            for ref in refs:
+                buckets.setdefault(ref.hash.hash, deque()).append(ref)
+
+            # Sub-batches run one after another, while refs inside a sub-batch run
+            # concurrently, so refs sharing a content hash must not share a sub-batch.
+            chunks: list[list[FileRef]] = []
+            pending = deque(buckets.values())
+
+            while pending:
+                chunk: list[FileRef] = []
+                for _ in range(min(chunk_size, len(pending))):
+                    bucket = pending.popleft()
+                    chunk.append(bucket.popleft())
+                    if bucket:
+                        pending.append(bucket)
+                chunks.append(chunk)
 
             batches.append(
                 PlannedIndexerBatch(
                     indexer=indexer_type,
-                    file_refs=refs,
+                    file_refs=[ref for chunk in chunks for ref in chunk],
                     sub_batches=chunks,
                 )
             )
@@ -403,6 +421,14 @@ class IndexRuntime:
 
         def work(ref: FileRef) -> None:
             request = IndexerRequest(file_ref=ref)
+
+            if indexer.database.has_file(ref):
+                # Early return -- the pre-existing files are filtered
+                # at the planning stage, but if the plan itself contains
+                # duplicate files, the secondary guard is necessary to
+                # avoid processing the file twice.
+                return
+
             path = self.ctx.get_path(ref)
 
             try:

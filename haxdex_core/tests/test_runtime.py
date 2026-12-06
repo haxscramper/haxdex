@@ -137,7 +137,7 @@ def test_dependencies_and_separate_databases(
         runtime.get_indexers([type(child)]),
     )
 
-    assert plan.get_indexer_names() == ["parent", "child"]
+    assert plan.get_indexer_type_names() == ["parent", "child"]
 
     runtime.execute_plan(plan)
 

@@ -11,9 +11,10 @@ from haxdex_core.db import IndexDatabase
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexing_flow import run_indexing_per_root_plan
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.job_types import BaseIndexer, BaseResource, RunContext
+from haxdex_core.job_types import BaseIndexer, BaseResource, IndexerId, RunContext
 from haxdex_core.utils import (
     get_xdg_cache_dir,
+    sort_types,
 )
 
 
@@ -23,14 +24,14 @@ class IndexService:
     def reset_for_config(cfg: IndexServiceConfig) -> None:
         IndexDatabase.reset_database(cfg.db.directory)
 
-    def get_indexer(self, name: str) -> BaseIndexer:
+    def get_indexer(self, name: IndexerId) -> BaseIndexer:
         for indexer in self.indexer_instances:
-            if indexer.get_name() == name:
+            if indexer == name:
                 return indexer
 
         raise KeyError(
             f"Unknown indexer {name!r}, known indexers: "
-            f"{sorted(indexer.get_name() for indexer in self.indexer_instances)}"
+            f"{sorted(self.indexer_instances, key=lambda it: it.get_name())}"
         )
 
     def __init__(self, cfg: IndexServiceConfig) -> None:
@@ -48,8 +49,8 @@ class IndexService:
             missing = set(resource_type.required_resources) - enabled_resources
             if missing:
                 raise ValueError(
-                    f"Resource {resource_type.get_name()!r} requires resources: "
-                    f"{sorted(required.get_name() for required in missing)}"
+                    f"Resource {resource_type!r} requires resources: "
+                    f"{sort_types(missing)}"
                 )
 
             self.resource_instances.append(
@@ -63,15 +64,15 @@ class IndexService:
             missing_resources = set(indexer_type.required_resources) - enabled_resources
             if missing_resources:
                 raise ValueError(
-                    f"Indexer {indexer_type.get_name()!r} requires resources: "
-                    f"{sorted(required.get_name() for required in missing_resources)}"
+                    f"Indexer {indexer_type!r} requires resources: "
+                    f"{sort_types(missing_resources)}"
                 )
 
             missing_assets = set(indexer_type.required_assets) - enabled_indexers
             if missing_assets:
                 raise ValueError(
-                    f"Indexer {indexer_type.get_name()!r} requires indexers: "
-                    f"{sorted(required.get_name() for required in missing_assets)}"
+                    f"Indexer {indexer_type!r} requires indexers: "
+                    f"{sort_types(missing_assets)}"
                 )
 
         self.db = IndexDatabase(

@@ -139,7 +139,7 @@ def test_plan_topological_order(
     ref = db.as_ref(root, stable_test_dir / "f.txt")
 
     plan = rt.prepare_and_create_plan([ref], rt.get_indexers())
-    assert plan.get_indexer_names() == ["a", "b"]
+    assert plan.get_indexer_type_names() == ["a", "b"]
 
 
 def test_plan_sub_batching(
@@ -148,7 +148,7 @@ def test_plan_sub_batching(
 ):
     """20 files with max_parallel=4 → 5 sub-batches of 4."""
     for i in range(20):
-        _touch(stable_test_dir / f"f{i}.txt")
+        stable_test_dir.joinpath(f"f{i}.txt").write_text(f"payload-{i}")
 
     rt = IndexRuntime(
         ctx=RunContext(db),
@@ -163,6 +163,29 @@ def test_plan_sub_batching(
     subs = plan.batches[0].sub_batches
     assert len(subs) == 5
     assert all(len(s) == 4 for s in subs)
+
+
+def test_plan_separates_duplicate_hashes_across_sub_batches(
+    db: IndexDatabase,
+    stable_test_dir: Path,
+):
+    """Files with identical content must never share a sub-batch."""
+    for i in range(6):
+        (stable_test_dir / f"f{i}.txt").write_text(f"duplicate-{i % 2}")
+
+    rt = IndexRuntime(
+        ctx=RunContext(db),
+        db=db,
+        indexer_types=[_make_indexer(db, "a", max_parallel=4)],
+    )
+    root = db.add_root("root", stable_test_dir)
+    files = [db.as_ref(root, stable_test_dir / f"f{i}.txt") for i in range(6)]
+
+    plan = rt.prepare_and_create_plan(files, rt.get_indexers())
+    subs = plan.batches[0].sub_batches
+    assert all(len({ref.hash.hash for ref in chunk}) == len(chunk) for chunk in subs)
+    assert all(len(chunk) <= 4 for chunk in subs)
+    assert [ref for chunk in subs for ref in chunk] == plan.batches[0].file_refs
 
 
 def test_plan_can_run_filter(
@@ -430,7 +453,7 @@ def test_parallel_execution_respects_max_parallel(
 ):
     """20 files with max_parallel=4 → at most 4 concurrent executions."""
     for i in range(20):
-        (stable_test_dir / f"f{i}.txt").write_text("x")
+        (stable_test_dir / f"f{i}.txt").write_text(f"x{i}")
 
     indexer, state = _make_parallel_indexer(db, "parallel_test", max_parallel=4)
     rt = IndexRuntime(
@@ -596,10 +619,10 @@ def test_plan_is_inspectable_and_rearrangeable(
         rt.get_indexers([type(idx_a), type(idx_b)]),
     )
     assert plan.total_runs() == 10
-    assert plan.get_indexer_names() == ["a", "b"]
+    assert plan.get_indexer_type_names() == ["a", "b"]
 
     plan.batches.reverse()
-    assert plan.get_indexer_names() == ["b", "a"]
+    assert plan.get_indexer_type_names() == ["b", "a"]
 
     rt.execute_plan(plan)
     assert rt.db.has_indexer_result(files[0], idx_a)
