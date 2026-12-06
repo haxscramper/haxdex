@@ -1,36 +1,58 @@
-import functools
-import json
-import os
 from pathlib import Path
 
-import glom
 import pytest
-from beartype.typing import Any, TypeVar
+from beartype.typing import Generator
 from haxdex_core.db import IndexDatabase
+from haxdex_core.hash_cache import HashCache
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.utils import dump_with_type
-from haxdex_read_media.indexers.chunk_indexing.chunking import (
-    ChunkDocument,
-    ChunkFile,
-    ChunkLink,
+from haxdex_core.job_types import RunContext
+from haxdex_core.types import IndexerRequest
+from haxdex_read_media.indexers.chunk_indexing.full_text import (
+    FullTextChunk,
+    FullTextIndexer,
+    FullTextSpan,
 )
-from haxdex_read_media.indexers.chunk_indexing.file_summary import (
-    FileSummaryIndexerResult,
-)
-from haxdex_read_media.indexers.chunk_indexing.full_text import FullTextIndexer
-from haxdex_read_media.indexers.file_size import (
-    FileSizeIndexer,
-)
+from haxdex_read_media.indexers.file_size import FileSize, FileSizeIndexer
 from haxdex_read_media.indexers.file_stats import FileStatsIndexer
-from haxdex_read_media.resources.text_summary import SummaryChunk
-from loguru import logger
-from pydantic import BaseModel
-from sqlalchemy import Engine
+from haxdex_read_media.indexers.full_document.full_document import (
+    DocumentBlockIndexer,
+)
+from haxdex_read_media.indexers.full_document.full_document_tables import (
+    DocumentFragment,
+)
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-ARANGO_HOST = os.environ.get("ARANGO_HOST", "http://localhost:8529")
-ARANGO_USER = os.environ.get("ARANGO_USER", "root")
-ARANGO_PASSWORD = os.environ.get("ARANGO_ROOT_PASSWORD", "test")
-T = TypeVar("T")
+
+@pytest.fixture
+def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
+    with IndexDatabase(
+        directory=tmp_path / "databases",
+        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
+    ) as database:
+        yield database
+
+
+@pytest.fixture
+def runtime(db: IndexDatabase) -> IndexRuntime:
+    indexer_types = (
+        FileSizeIndexer,
+        FileStatsIndexer,
+        DocumentBlockIndexer,
+        FullTextIndexer,
+    )
+    indexers = [
+        indexer_type(
+            database=db.open_indexer(indexer_type),
+            config=indexer_type.config_type(),
+        )
+        for indexer_type in indexer_types
+    ]
+    return IndexRuntime(
+        ctx=RunContext(db),
+        db=db,
+        indexer_types=indexers,
+    )
 
 
 @pytest.fixture
@@ -40,37 +62,19 @@ def sample_file(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def sample_files(tmp_path: Path) -> list[Path]:
-    texts = [
-        "alpha beta gamma\nthis file talks about physics and light scattering\n",
-        "meeting notes\n- budget approved\n- timeline pushed by 2 weeks\n",
-        "recipe\nonion garlic tomato basil olive oil pasta\n",
-        "log entry\nservice restarted successfully after config update\n",
-        "short poem\nwind over stone\nnight over field\n",
-        "release summary\nnew indexer added and integration test updated\n",
-    ]
-    files: list[Path] = []
-    for idx, text in enumerate(texts):
-        path = tmp_path / f"doc_{idx}.txt"
-        path.write_text(text)
-        files.append(path)
-    return files
-
-
 def test_file_size_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
     root = runtime.db.add_root("main", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers(["file_size"]))
+    runtime.run_indexer(ref, runtime.get_indexers([FileSizeIndexer.get_name()]))
     out = runtime.get_indexer_result1(FileSizeIndexer, ref.hash)
 
     assert out.size_bytes == sample_file.stat().st_size
 
 
 def test_file_stats_indexer(runtime: IndexRuntime, sample_file: Path) -> None:
-    root = runtime.db.add_root("root", sample_file)
+    root = runtime.db.add_root("root", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers([FileStatsIndexer]))
+    runtime.run_indexer(ref, runtime.get_indexers([FileStatsIndexer.get_name()]))
     out = runtime.get_indexer_result1(FileStatsIndexer, ref.hash)
 
     assert out.size_bytes == sample_file.stat().st_size
@@ -82,144 +86,75 @@ def test_full_text_indexer_with_reverser(
 ) -> None:
     root = runtime.db.add_root("root", sample_file.parent)
     ref = runtime.db.as_ref(root, sample_file)
-    runtime.run_indexer(ref, runtime.get_indexers([FullTextIndexer]))
-    out = runtime.get_indexer_result1(FullTextIndexer, ref)
+    runtime.run_indexer(ref, runtime.get_indexers([FullTextIndexer.get_name()]))
 
     text = sample_file.read_text()
+    file_row = runtime.get_indexer_result1(FullTextIndexer, ref.hash)
+    assert file_row.hash == ref.hash.hash
 
-    logger.debug("dump with type")
-    logger.debug(json.dumps(dump_with_type(out), indent=2))
+    store = runtime.get_indexer(FullTextIndexer).database
+    with store.connection() as connection, Session(bind=connection) as session:
+        chunks = list(
+            session.scalars(
+                select(FullTextChunk)
+                .where(FullTextChunk.file_id == file_row.id)
+                .order_by(FullTextChunk.index)
+            )
+        )
+        assert chunks
 
-    def obj_has_field_value(obj: object, field: str, value: Any) -> bool:
-        return getattr(obj, field) == value
+        chunk = chunks[0]
+        assert chunk.text in text
+        assert chunk.char_count == len(chunk.text)
+        assert chunk.unit == "chars"
+        assert chunk.hash != file_row.hash
 
-    main_file = glom.glom(
-        out.documents,
-        glom.Iter().first(
-            # NOTE: adding `cast`, or moving the handling to the separate function has not
-            # here, the typing error from pylanc still pops up, no matter what I do.
-            functools.partial(  # type: ignore
-                obj_has_field_value,
-                field="type",
-                value="chunkFile",
-            ),
-            default=None,
-        ),
-    )
+        spans = list(
+            session.scalars(
+                select(FullTextSpan)
+                .where(FullTextSpan.chunk_id == chunk.id)
+                .order_by(FullTextSpan.index)
+            )
+        )
+        assert spans
+        assert all(span.chunk_id == chunk.id for span in spans)
+        assert all(
+            span.kind in {"core", "start_overlap", "end_overlap"} for span in spans
+        )
 
-    assert main_file is not None
-    assert isinstance(main_file, ChunkFile)
-    assert main_file.hash == main_file.file_hash
+    document_store = runtime.get_indexer(DocumentBlockIndexer).database
+    with document_store.connection() as connection, Session(bind=connection) as session:
+        fragment_ids = set(session.scalars(select(DocumentFragment.id)))
 
-    chunk_document = glom.glom(
-        out.result.documents,
-        glom.Iter().first(
-            lambda it: it.type == "chunk",  # type: ignore
-            default=None,
-        ),
-    )
-
-    assert chunk_document is not None
-    assert isinstance(chunk_document, ChunkDocument)
-    # full text does not guarantee 100% correct recall wrt. markup formatting
-    # spaces, indentation etc. -- the elements pass through several layers
-    # of normalization and splitting.
-    assert chunk_document.text in text
-    assert chunk_document.file_hash != chunk_document.hash
-    assert chunk_document.file_hash == main_file.file_hash
-
-    link = glom.glom(
-        out.result.edges,
-        glom.Iter().first(
-            lambda it: it.relation == "chunk",  # type: ignore
-            default=None,
-        ),
-    )
-
-    assert link is not None
-    assert isinstance(link, ChunkLink)
-    assert link.from_ == main_file.hash
-    assert link.to_ == chunk_document.hash
+    assert {span.source_fragment_id for span in spans} <= fragment_ids
 
 
 def test_db_indexer_result_uniqueness(
-    db: IndexDatabase,
+    runtime: IndexRuntime,
     stable_test_dir: Path,
-    index_cache_database: Engine,
 ) -> None:
-    root = db.add_root("root", stable_test_dir)
+    root = runtime.db.add_root("root", stable_test_dir)
     pa = stable_test_dir.joinpath("a.txt")
     pa.write_text("---")
     pb = stable_test_dir.joinpath("b.txt")
     pb.write_text("---")
-    ref_a = db.as_ref(root, pa)
-    ref_b = db.as_ref(root, pb)
-    idx = FileSizeIndexer(
-        config=FileSizeIndexer.config_type(),
-        database=index_cache_database,
-    )
-    db.ensure_collections([idx])
-    db.truncate_all([FileSizeIndexer])
-    db.store_indexer_output(
-        ref_a,
-        IndexerOutput(
-            indexer_id="file_size",
-            result=FileSizeIndexerResult(
-                size_bytes=10,
-                hash=ref_a.hash.hash,
-            ),
-        ),
-    )
+    ref_a = runtime.db.as_ref(root, pa)
+    ref_b = runtime.db.as_ref(root, pb)
+    assert ref_a.hash == ref_b.hash
 
-    db.store_indexer_output(
-        ref_b,
-        IndexerOutput(
-            indexer_id="file_size",
-            result=FileSizeIndexerResult(
-                size_bytes=20,
-                hash=ref_b.hash.hash,
-            ),
-        ),
-    )
+    indexer = runtime.get_indexer(FileSizeIndexer)
+    for ref in (ref_a, ref_b):
+        indexer.run(
+            ctx=runtime.ctx,
+            request=IndexerRequest(file_ref=ref),
+            resources={},
+            assets={},
+        )
 
-    record = db.get_indexer_result(ref_a.hash, idx)
+    store = indexer.database
+    with store.connection() as connection, Session(bind=connection) as session:
+        rows = list(session.scalars(select(FileSize)))
 
-    assert record
-    assert record.size_bytes == 20
-
-
-def test_db_store_derivation(db: IndexDatabase) -> None:
-
-    class LocalDerivation(BaseModel, extra="forbid"):
-        total_size: int
-
-    root = db.add_root("root", Path("?"))
-    key = db.store_derivation(
-        input=[FileRef(hash=FileHash(hash="hash"), relative="?X", root=root)],
-        output_files=["sdf"],
-        config={"param": str()},
-        return_value=LocalDerivation(total_size=17),
-    )
-
-    assert isinstance(key, str)
-
-
-def test_file_summary_indexer_with_flm(
-    runtime: IndexRuntime,
-    sample_files: list[Path],
-) -> None:
-
-    root = runtime.db.add_root(
-        "root", Path(os.path.commonpath(str(s) for s in sample_files))
-    )
-
-    for path in sample_files:
-        ref = runtime.db.as_ref(root, path)
-        runtime.run_indexer(ref, runtime.get_indexers(["file_summary"]))
-        out = runtime.get_indexer_result(ref, "file_summary")
-        assert isinstance(out.result, FileSummaryIndexerResult)
-        logger.debug(json.dumps(dump_with_type(out), indent=2))
-
-        file = first_by_field_value(out.result.documents, "type", "chunk")
-        assert isinstance(file, SummaryChunk)
-        assert file.summary.strip() != ""
+    assert len(rows) == 1
+    assert rows[0].hash == ref_a.hash.hash
+    assert rows[0].size_bytes == pa.stat().st_size
