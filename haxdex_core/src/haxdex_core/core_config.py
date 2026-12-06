@@ -1,11 +1,20 @@
 from pathlib import Path
 from typing import Literal
 
-import haxdex_cli.cli_indexers  # noqa: F401
 from beartype import beartype
 from beartype.typing import Any, Mapping, Sequence
 from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputFile
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    GetJsonSchemaHandler,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema
 
 from haxdex_core.file_iteration import DirConfig
 from haxdex_core.job_types import (
@@ -16,9 +25,6 @@ from haxdex_core.job_types import (
     BaseResourceConfig,
 )
 from haxdex_core.utils import get_xdg_cache_dir
-
-_INDEXER_BY_NAME = BaseIndexer.get_type_map()
-_RESOURCE_BY_NAME = BaseResource.get_type_map()
 
 
 @beartype
@@ -190,7 +196,7 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
 
         return _validate_plugin_config_map(
             raw=value,
-            registry=_INDEXER_BY_NAME,
+            registry=BaseIndexer.get_type_map(),
             kind="indexer_configs",
         )
 
@@ -207,7 +213,7 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
             )
         return _validate_plugin_config_map(
             raw=value,
-            registry=_RESOURCE_BY_NAME,
+            registry=BaseResource.get_type_map(),
             kind="resource_configs",
         )
 
@@ -234,3 +240,30 @@ class IndexServiceConfig(BaseModel, extra="forbid"):
         if isinstance(value, (list, tuple, set)):
             for item in value:
                 cls._append_common_ignore_prefix(item, prefix)
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls,
+        core_schema: CoreSchema,
+        handler: GetJsonSchemaHandler,
+    ) -> JsonSchemaValue:
+        schema = handler.resolve_ref_schema(
+            super().__get_pydantic_json_schema__(core_schema, handler)
+        )
+
+        if handler.mode == "validation":
+            for field_name, plugins in (
+                ("indexer_configs", BaseIndexer.get_types()),
+                ("resource_configs", BaseResource.get_types()),
+            ):
+                field_schema = schema["properties"][field_name]
+                field_schema.pop("propertyNames", None)
+                field_schema["additionalProperties"] = False
+                field_schema["properties"] = {
+                    plugin.get_name(): handler(
+                        TypeAdapter(plugin.get_config_type()).core_schema
+                    )
+                    for plugin in plugins
+                }
+
+        return schema

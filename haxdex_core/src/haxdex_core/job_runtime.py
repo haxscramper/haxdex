@@ -437,6 +437,7 @@ class IndexRuntime:
                     indexer=indexer.get_name(),
                     file=str(path),
                 ):
+                    logger.info(f"Running indexer {indexer.get_name()} for {path}")
                     indexer.run(
                         ctx=self.ctx,
                         request=request,

@@ -21,11 +21,11 @@ test_gui:
         --disable-warnings \
         > test_results.tmp.log 2>&1
 
-index:
+index: schema
     uv run python -X faulthandler haxdex_cli/src/haxdex_cli/cli.py index "{{ CONFIG_FILE }}"
 
 profile_index:
-    uv run py-spy record --rate 50 --format chrometrace -o /tmp/haxdex-perf-index.json -- \
+    uv run py-spy record --rate 40 --format chrometrace -o /tmp/haxdex-perf-index.json -- \
       python haxdex_cli/src/haxdex_cli/cli.py index "{{ CONFIG_FILE }}"
 
 schema:

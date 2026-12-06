@@ -1,19 +1,24 @@
+"""
+Import all known indexers to automatically register them in the type collection.
+"""
 # ruff: noqa: F401
 
-from haxdex_read_media.indexers.chunk_indexing.full_text import FullTextIndexer
-from haxdex_read_media.indexers.comfy_input_indexer import ComfyInputIndexer
-from haxdex_read_media.indexers.exif_metadata import ExifMetadataIndexer
-from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer
-from haxdex_read_media.indexers.file_lsh import FileLshIndexer
-from haxdex_read_media.indexers.file_size import FileSizeIndexer
-from haxdex_read_media.indexers.file_stats import FileStatsIndexer
-from haxdex_read_media.indexers.full_document.full_document import DocumentBlockIndexer
-from haxdex_read_media.indexers.image_generation import GenerationParamsIndexer
-from haxdex_read_media.indexers.image_hash import ImageHashIndexer
-from haxdex_read_media.indexers.mime_indexer import FileMimeIndexer
-from haxdex_read_media.indexers.pdf_indexer import PdfIndexer
-from haxdex_read_media.indexers.safetensor_indexer import SafetensorIndexer
-from haxdex_read_media.indexers.wd_indexer import WdTagIndexer
+from haxdex_read_media.indexers import (
+    comfy_input_indexer,
+    exif_metadata,
+    ffprobe_indexer,
+    file_lsh,
+    file_size,
+    file_stats,
+    image_generation,
+    image_hash,
+    mime_indexer,
+    pdf_indexer,
+    safetensor_indexer,
+    wd_indexer,
+)
+from haxdex_read_media.indexers.chunk_indexing import full_text
+from haxdex_read_media.indexers.full_document import full_document
 from haxdex_read_media.resources.file_reverser import FileReverserResource
 from haxdex_read_media.resources.flm_server import FlmServerResource
 from haxdex_read_media.resources.pdf.pdf_extractor import PdfExtractor

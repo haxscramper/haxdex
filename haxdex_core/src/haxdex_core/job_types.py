@@ -71,7 +71,7 @@ def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
     return result
 
 
-class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC, IndentLogger):
+class BaseResource[R: BaseModel, C: BaseResourceConfig](ABC, IndentLogger):
     """
     Base class for all the resource providers that are necessary for the indexer to run.
     The resource provider receives a request and returns a pydantic model with the target
@@ -79,13 +79,13 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC, IndentL
 
     - Resource provider is not *expected* to do any sort of DB insertion, caching or
       anything else, but it may do so as needed based on the internal implementation.
-    - Provider overall is close to a `Request -> ResultT` functor
+    - Provider overall is close to a `Request -> Result` functor
     - Resource provider might depend on other resource providers
     """
 
     required_resources: tuple[type[BaseResource], ...] = ()
-    config_type: type[ConfigT]
-    result_type: type[ResultT]
+    config_type: type[C]
+    result_type: type[R]
 
     _registry: ClassVar[list[type[BaseResource]]] = []
 
@@ -119,13 +119,17 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC, IndentL
 
         BaseResource._registry.append(cls)
 
-    def __init__(self, config: ConfigT, log_config: IndentedConfigInit = None) -> None:
+    def __init__(self, config: C, log_config: IndentedConfigInit = None) -> None:
         super().__init__(log_config=log_config)
         self.config = config
 
     @classmethod
     def get_name(cls) -> str:
         return cls.__name__
+
+    @classmethod
+    def get_config_type(cls) -> type[C]:
+        return cls.config_type
 
     @classmethod
     def get_types(cls) -> tuple[type[BaseResource], ...]:
@@ -145,7 +149,7 @@ class BaseResource[ResultT: BaseModel, ConfigT: BaseResourceConfig](ABC, IndentL
         ctx: RunContext,
         request: BaseModel,
         resources: dict[type[BaseResource], BaseResource],
-    ) -> ResultT:
+    ) -> R:
         raise NotImplementedError
 
 
@@ -272,6 +276,10 @@ class BaseIndexer[
     @classmethod
     def get_table_type(cls) -> type[T]:
         return cls.table_type
+
+    @classmethod
+    def get_config_type(cls) -> type[C]:
+        return cls.config_type
 
     def can_run(self, path: Path) -> bool:
         "Check if the path can be processed by the indexer; most commonly filter on extension"

@@ -11,7 +11,6 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -132,8 +131,6 @@ class DocumentBlockIndexer(BaseIndexer[FullDocumentFile, BaseIndexerConfig]):
             )
             if existing is not None:
                 return
-
-            logger.info(f"Converting {path} to full document")
 
             root = pandoc_to_document(
                 path,

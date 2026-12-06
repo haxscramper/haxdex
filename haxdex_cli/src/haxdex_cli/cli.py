@@ -1,14 +1,12 @@
 import argparse
 import json
-import logging
 import sys
-import traceback
-import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import commentjson
+import haxdex_cli.cli_indexers  # noqa: F401
 from haxdex_core.core_config import IndexServiceConfig
 from haxdex_core.indexer_service import IndexService
 from haxdex_core.utils import (
@@ -20,22 +18,9 @@ from loguru import logger
 
 from haxdex.services.log_config import keep_last_files
 
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(levelname)s %(name)s %(filename)s:%(lineno)d: %(message)s",
-)
-
-
-def showwarning(message, category, filename, lineno, file=None, line=None):
-    print(f"{filename}:{lineno}: {category.__name__}: {message}")
-    traceback.print_stack()
-
-
-warnings.showwarning = showwarning
-
 
 def main() -> None:
-    handler = get_custom_traceback_handler(show_args=False)
+    handler = get_custom_traceback_handler()
 
     def impl(exc_type: Any, exc_value: Any, exc_traceback: Any):
         print(handler(exc_type, exc_value, exc_traceback))
@@ -50,16 +35,18 @@ def main() -> None:
     stfu_logs()
 
     cfg_path = Path(args.config).expanduser().resolve().absolute()
-    payload = commentjson.loads(cfg_path.read_text())
-    cfg = IndexServiceConfig.model_validate(payload)
 
     if args.command == "schema":
-        cfg_path.with_stem(cfg_path.stem + "_schema").with_suffix(".json").write_text(
+        schema_path = cfg_path.with_stem(cfg_path.stem + "_schema").with_suffix(".json")
+        schema_path.write_text(
             json.dumps(IndexServiceConfig.model_json_schema(), indent=2)
         )
+        logger.info(f"Wrote schema to {schema_path!r}")
         return
 
     else:
+        payload = commentjson.loads(cfg_path.read_text())
+        cfg = IndexServiceConfig.model_validate(payload)
         assert args.command == "index"
         if cfg.index and cfg.index.reset:
             IndexService.reset_for_config(cfg)
