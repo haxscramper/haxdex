@@ -34,6 +34,9 @@ class BaseAction(BaseModel, extra="forbid"):
         return data
 
 
+# TODO: Update the action handler auto-registration and
+# configuration methods in line with the base indexer and base resource, to use generic
+# base and automatically register all the relevant types.
 class ActionHandler(ABC):
     action_type: ClassVar[type[BaseAction]]
 

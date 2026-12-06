@@ -36,7 +36,6 @@ from haxdex_core.core_config import (
     IndexServiceConfig,
     LoggingConfig,
 )
-from haxdex_core.core_tests import IndexServiceTestState, init_core_index_service
 from haxdex_core.file_iteration import DirConfig, prepare_root_filters
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexer_service import IndexService
@@ -71,6 +70,10 @@ from haxdex_view_tree.columns.known_actions_column import (
 from haxdex_view_tree.columns.trivial_data_column import (
     TrivialDataColumnSpec,
     TrivialEntryData,
+)
+from haxdex_view_tree.index_test_utils import (
+    IndexServiceTestState,
+    init_core_index_service,
 )
 from haxdex_view_tree.model.tree_model_fetch import (
     fetch_file_paths_impl,

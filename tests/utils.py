@@ -12,7 +12,6 @@ from beartype import beartype
 from beartype.typing import Any, Iterator, cast
 from haxdex_action.action_execute import ActionExecutor
 from haxdex_core.core_config import IndexServiceConfig
-from haxdex_core.core_tests import IndexServiceTestState
 from haxdex_core.file_iteration import DirConfig
 from haxdex_core.indexer_service import IndexService
 from haxdex_view_tree.columns.file_duplicate_column import FileDuplicateColumnSpec
@@ -27,6 +26,7 @@ from haxdex_view_tree.columns.video_bitrate_columns import VideoBitrateColumnSpe
 from haxdex_view_tree.columns.video_framerate_column import VideoFramerateColumnSpec
 from haxdex_view_tree.columns.video_resolution_column import VideoResolutionColumnSpec
 from haxdex_view_tree.file_tree_config import FileTreeViewConfig
+from haxdex_view_tree.index_test_utils import IndexServiceTestState
 from hstd_py_lib.pydantic_utils import model_update
 from loguru import logger
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex

@@ -1,10 +1,10 @@
 from pathlib import Path
 
-from haxdex_core.core_tests import init_core_index_service
 from haxdex_view_tree.columns.file_tree_column import FileTreeNode
 from haxdex_view_tree.columns.size_column import (
     EntrySizeColumnSpec,
 )
+from haxdex_view_tree.index_test_utils import init_core_index_service
 from haxdex_view_tree.qt_tree_window import FileTreeQueryCore
 from PyQt6.QtCore import QModelIndex
 

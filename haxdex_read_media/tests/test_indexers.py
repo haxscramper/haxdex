@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from haxdex_core.core_tests import db as db  # noqa
 from haxdex_core.core_tests import runtime_impl
 from haxdex_core.db import IndexDatabase
 from haxdex_core.job_runtime import IndexRuntime

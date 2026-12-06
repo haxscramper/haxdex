@@ -1,4 +1,8 @@
-Rewrite the indexer code, replacing persisted `Result` documents with typed SQLAlchemy tables. The new declaration pattern is:
+Rewrite the indexer code, replacing persisted `Result` documents with typed SQLAlchemy tables. 
+
+haxdex_tmp_clone is the copy of the directory checked out at the pre-refactor commit, read it instead of attempting to use git to get information. 
+
+The new declaration pattern is:
 
 ```python
 INDEXER_SCHEMA = MetaData()
@@ -156,30 +160,25 @@ Ensure mapped-column ordering keeps `hash` first and the full-document `id` seco
 
 It does **not** provide `db`, `runtime`, or `index_cache_database`. Package conftests such as `haxdex_read_media/tests/conftest.py` only re-export the generic fixtures. The old `db` and `runtime` fixtures live in `haxdex/tests/conftest.py`, which applies only to `haxdex/tests`, not to package test directories. Migrated package tests therefore need local fixtures or a package conftest update.
 
+To import the `db` fixture do 
 
+`from haxdex_core.core_tests import db as db  # noqa` so it would be reused instead of having 
+to reimplement it every time. Do not remove the `# noqa` comment. 
 
-Local `runtime` fixture:
+Local `runtime` fixture to list the indexers required in the test suite. If the specific 
+test requires a different set of the indexers, can call `runtime_impl` directly. 
 
 ```python
 @pytest.fixture
 def runtime(db: IndexDatabase) -> IndexRuntime:
-    indexer_types = (
-        FileSizeIndexer,
-        FileStatsIndexer,
-        DocumentBlockIndexer,
-        FullTextIndexer,
-    )
-    indexers = [
-        indexer_type(
-            database=db.open_indexer(indexer_type),
-            config=indexer_type.config_type(),
-        )
-        for indexer_type in indexer_types
-    ]
-    return IndexRuntime(
-        ctx=RunContext(db),
-        db=db,
-        indexer_types=indexers,
+    return runtime_impl(
+        db,
+        [
+            FileSizeIndexer,
+            FileStatsIndexer,
+            DocumentBlockIndexer,
+            FullTextIndexer,
+        ],
     )
 ```
 
