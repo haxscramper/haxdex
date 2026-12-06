@@ -1054,6 +1054,7 @@ dependencies = [
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pyqt6" },
+    { name = "pytest" },
     { name = "sqlalchemy" },
 ]
 
@@ -1075,6 +1076,7 @@ requires-dist = [
     { name = "platformdirs" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pyqt6" },
+    { name = "pytest" },
     { name = "sqlalchemy", specifier = ">=2" },
 ]
 

@@ -269,8 +269,9 @@ class BaseIndexer[
     def get_type_map(cls) -> dict[str, type[BaseIndexer]]:
         return _build_type_map(cls.get_types(), "indexer")
 
-    def get_table_type(self) -> type[T]:
-        return self.table_type
+    @classmethod
+    def get_table_type(cls) -> type[T]:
+        return cls.table_type
 
     def can_run(self, path: Path) -> bool:
         "Check if the path can be processed by the indexer; most commonly filter on extension"

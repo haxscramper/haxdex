@@ -111,16 +111,24 @@ class IndexDatabase:
         self._indexer_databases[name] = database
         return database
 
-    def get_indexer_database(self, name: BaseIndexerProtocol) -> IndexerStore:
+    def get_indexer_database(
+        self,
+        name: type[BaseIndexerProtocol] | BaseIndexerProtocol,
+    ) -> IndexerStore:
         return self._indexer_databases[name.get_name()]
 
     def has_indexer_result(
-        self, ref: FileHash | FileRef, indexer: BaseIndexerProtocol
+        self,
+        ref: FileHash | FileRef,
+        indexer: type[BaseIndexerProtocol] | BaseIndexerProtocol,
     ) -> bool:
         return self.get_indexer_database(indexer).has_file(ref)
 
     @contextmanager
-    def get_indexer_connection(self, name: BaseIndexerProtocol) -> Iterator[Connection]:
+    def get_indexer_connection(
+        self,
+        name: type[BaseIndexerProtocol] | BaseIndexerProtocol,
+    ) -> Iterator[Connection]:
         with self.get_indexer_database(name).connection() as connection:
             yield connection
 

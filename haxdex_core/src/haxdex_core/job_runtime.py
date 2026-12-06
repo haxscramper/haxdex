@@ -51,6 +51,7 @@ class ExecutionPlan:
         return sum(len(batch.file_refs) for batch in self.batches)
 
     def get_indexer_names(self) -> list[str]:
+        # TODO: Return list of indexer ids instead of the names.
         return [batch.indexer.get_name() for batch in self.batches]
 
     def to_text(self) -> str:

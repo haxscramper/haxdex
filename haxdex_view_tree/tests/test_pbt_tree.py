@@ -512,7 +512,7 @@ def run_video_file_filtering(
     assert nodes_visited == len(df)
     assert len(mime_types) == df["mime_type"].nunique()
 
-    video_df = qt_tree_to_df(video_only_model)
+    video_df = qt_tree_to_df(video_only_model.model)
 
     @beartype
     def map_trivial(trivial: TrivialEntryData) -> bool:

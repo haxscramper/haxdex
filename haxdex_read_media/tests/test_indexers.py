@@ -1,11 +1,9 @@
 from pathlib import Path
 
 import pytest
-from beartype.typing import Generator
+from haxdex_core.core_tests import runtime_impl
 from haxdex_core.db import IndexDatabase
-from haxdex_core.hash_cache import HashCache
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.job_types import RunContext
 from haxdex_core.types import IndexerRequest
 from haxdex_read_media.indexers.chunk_indexing.full_text import (
     FullTextChunk,
@@ -25,33 +23,15 @@ from sqlalchemy.orm import Session
 
 
 @pytest.fixture
-def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
-    with IndexDatabase(
-        directory=tmp_path / "databases",
-        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
-    ) as database:
-        yield database
-
-
-@pytest.fixture
 def runtime(db: IndexDatabase) -> IndexRuntime:
-    indexer_types = (
-        FileSizeIndexer,
-        FileStatsIndexer,
-        DocumentBlockIndexer,
-        FullTextIndexer,
-    )
-    indexers = [
-        indexer_type(
-            database=db.open_indexer(indexer_type),
-            config=indexer_type.config_type(),
-        )
-        for indexer_type in indexer_types
-    ]
-    return IndexRuntime(
-        ctx=RunContext(db),
-        db=db,
-        indexer_types=indexers,
+    return runtime_impl(
+        db,
+        [
+            FileSizeIndexer,
+            FileStatsIndexer,
+            DocumentBlockIndexer,
+            FullTextIndexer,
+        ],
     )
 
 

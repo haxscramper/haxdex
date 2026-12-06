@@ -141,7 +141,7 @@ Ensure mapped-column ordering keeps `hash` first and the full-document `id` seco
 
 - Update tests to use managed DuckDB stores and query persisted ORM rows.
 - Construct test databases with `IndexDatabase(directory=..., hash_cache=...)`, not the old ArangoDB constructor.
-- Planning assertions use `batch.indexer` and class-keyed dependencies. Name-based selection uses class names, such as `runtime.get_indexers([FileSizeIndexer.get_name()])`.
+- Planning assertions use `batch.indexer` and class-keyed dependencies. Indexer selection uses indexer classes, such as `runtime.get_indexers([FileSizeIndexer])`.
 - Replace obsolete `build_windows()` assertions with sequential indexer-batch assertions. `max_parallel` controls concurrency within each indexer batch.
 
 ## Test migration notes discovered during the first migration pass
@@ -156,17 +156,7 @@ Ensure mapped-column ordering keeps `hash` first and the full-document `id` seco
 
 It does **not** provide `db`, `runtime`, or `index_cache_database`. Package conftests such as `haxdex_read_media/tests/conftest.py` only re-export the generic fixtures. The old `db` and `runtime` fixtures live in `haxdex/tests/conftest.py`, which applies only to `haxdex/tests`, not to package test directories. Migrated package tests therefore need local fixtures or a package conftest update.
 
-Local `db` fixture:
 
-```python
-@pytest.fixture
-def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
-    with IndexDatabase(
-        directory=tmp_path / "databases",
-        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
-    ) as database:
-        yield database
-```
 
 Local `runtime` fixture:
 
@@ -210,14 +200,14 @@ def runtime(db: IndexDatabase) -> IndexRuntime:
 ### `IndexRuntime` API details
 
 - `IndexRuntime(ctx, db, indexer_types, resource_types)` validates that each indexer's `database` is the store returned by `db.get_indexer_database(indexer)`.
-- `get_indexers(names)` resolves **class-name strings**; use `runtime.get_indexers([FileSizeIndexer.get_name()])`. The annotation currently says `Sequence[IndexerId]`, so static analysis reports a false positive for strings.
-- `get_indexer(indexer_type)` expects the **class**, not a name string
+- `get_indexers(indexer_types)` accepts `IndexerId` classes; use `runtime.get_indexers([FileSizeIndexer])`. It does not accept name strings.
+- `get_indexer(indexer_type)` expects the **class**, not a name string.
 - `get_indexer_result(indexer, hashes)` and `get_indexer_result1(indexer, hash)` accept an indexer class or instance and `AnyFileRef` (`FileHash | FileRef | str`).
 - `prepare_files`, `create_plan`, `prepare_and_create_plan`, `execute_plan`, `run_indexers`, and `run_indexer` are the planning and execution entry points.
 - `ExecutionPlan.batches` contains `PlannedIndexerBatch` entries with `indexer`, `file_refs`, and `sub_batches`; `ExecutionPlan.dependencies` is keyed by indexer class.
 - `max_parallel` controls the sub-batch size and the `ThreadPoolExecutor` concurrency.
 
-Known runtime defect: `_run_indexer_batch` builds `assets` with `self.db.get_indexer_database(indexer_type.get_name())`. `get_indexer_database` calls `.get_name()` on its argument, so passing a string raises `AttributeError` for any indexer with `required_assets`. The fix is to pass `indexer_type` itself. Until fixed, tests can access stores through `runtime.get_indexer(IndexerClass).database`.
+`_run_indexer_batch` builds `assets` with `self.db.get_indexer_database(indexer_type)`, passing the indexer class. `get_indexer_database`, `has_indexer_result`, and `get_indexer_connection` accept an indexer class or instance, not a name string. `get_indexers` accepts `IndexerId` classes, not names.
 
 ### ORM query patterns
 
@@ -250,7 +240,7 @@ Removed APIs that tests must not use:
 
 ### Test migration specifics
 
-- `test_file_size_indexer` and `test_file_stats_indexer` use `runtime.get_indexers([IndexerClass.get_name()])` and `runtime.get_indexer_result1(IndexerClass, ref.hash)`.
+- `test_file_size_indexer` and `test_file_stats_indexer` use `runtime.get_indexers([IndexerClass])` and `runtime.get_indexer_result1(IndexerClass, ref.hash)`.
 - `test_full_text_indexer_with_reverser` now depends on `DocumentBlockIndexer` (pandoc), not the reverser resource. It queries `FullTextChunk` and `FullTextSpan` and validates `source_fragment_id` against `DocumentFragment`.
 - `test_db_indexer_result_uniqueness` uses the managed store and calls `indexer.run` directly for two refs with the same hash, then asserts a single row because the indexer skips existing results.
 - `test_db_store_derivation` is removed because `store_derivation` no longer exists.

@@ -1,12 +1,10 @@
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 from beartype import beartype
 from haxdex_action.action_cfg import ActionConfig, ActionExecutionConfig
-from haxdex_read_media.indexers.exif_metadata import ExifMetadataIndexer
-from haxdex_read_media.indexers.ffprobe_indexer import FFProbeIndexer
-from haxdex_read_media.indexers.file_stats import FileStatsIndexer
-from haxdex_read_media.indexers.mime_indexer import FileMimeIndexer
 
 from haxdex_core.core_config import (
     DatabaseConfig,
@@ -15,9 +13,12 @@ from haxdex_core.core_config import (
     IndexServiceConfig,
     LoggingConfig,
 )
+from haxdex_core.db import IndexDatabase
 from haxdex_core.file_iteration import DirConfig
+from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexer_service import IndexService
-from haxdex_core.job_types import BaseIndexer, BaseResource
+from haxdex_core.job_runtime import IndexRuntime
+from haxdex_core.job_types import BaseIndexer, BaseResource, IndexerId, RunContext
 
 
 @beartype
@@ -89,23 +90,15 @@ def init_core_index_service(
             paths=index_paths,
             reset=True,
         ),
-        # FIXME: Indexer types config must be used here, and the
-        # indexer_types for the index service config must be pulled
-        # from the auto-indexing collection in the base indexer type.
-        indexer_configs={
-            FFProbeIndexer: FFProbeIndexer.config_type(),
-            ExifMetadataIndexer: ExifMetadataIndexer.config_type(),
-            FileStatsIndexer: FileStatsIndexer.config_type(),
-            FileMimeIndexer: FileMimeIndexer.config_type(),
-        },
-        resource_configs={},
+        indexer_configs={I: I.config_type() for I in indexer_types},
+        resource_configs={R: R.config_type() for I in resource_types},
         hash_cache=stable_test_dir.joinpath("hash_cache.sqlite"),
         db=DatabaseConfig(directory=stable_test_dir),  # type: ignore
         # action_file=stable_test_dir.joinpath("actions.jsonl"),
         # act=ActionConfig(execution=act_conf),
         logging=LoggingConfig(),
-        indexer_types=indexer_types,
-        resource_types=resource_types,
+        indexer_types=BaseIndexer.get_types(),
+        resource_types=BaseResource.get_types(),
     )
 
     if reset:
@@ -121,4 +114,29 @@ def init_core_index_service(
         cfg=cfg,
         stable_test_dir=stable_test_dir,
         act=ActionConfig(execution=act_conf),
+    )
+
+
+@pytest.fixture
+def db(tmp_path: Path) -> Generator[IndexDatabase]:
+    with IndexDatabase(
+        directory=tmp_path / "databases",
+        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
+    ) as database:
+        yield database
+
+
+@pytest.fixture
+def runtime_impl(db: IndexDatabase, use_indexers: list[IndexerId]) -> IndexRuntime:
+    indexers = [
+        indexer_type(
+            database=db.open_indexer(indexer_type),
+            config=indexer_type.config_type(),
+        )
+        for indexer_type in use_indexers
+    ]
+    return IndexRuntime(
+        ctx=RunContext(db),
+        db=db,
+        indexer_types=indexers,
     )

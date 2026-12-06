@@ -116,6 +116,7 @@ conan_workspace_install_monorepo:
 
 run_to_output target *ARGS:
     -just {{target}} {{ARGS}} > build/target_result.log 2>&1
+    cp build/target_result.log build/target_result_bak.log
     echo "execution OK"
     
 reinstall_local:

@@ -5,11 +5,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import pytest
-from beartype.typing import Any, Callable, Generator, cast
+from beartype.typing import Any, Callable, cast
 from haxdex_core.database import IndexerStore
 from haxdex_core.db import IndexDatabase
-from haxdex_core.hash_cache import HashCache
 from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.job_types import (
     BaseIndexer,
@@ -22,15 +20,6 @@ from haxdex_core.types import IndexerRequest
 from pydantic import BaseModel
 from sqlalchemy import MetaData, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
-
-
-@pytest.fixture
-def db(tmp_path: Path) -> Generator[IndexDatabase, None, None]:
-    with IndexDatabase(
-        directory=tmp_path / "databases",
-        hash_cache=HashCache(tmp_path / "hashes.sqlite"),
-    ) as database:
-        yield database
 
 
 def _make_table(name: str) -> type[DeclarativeBase]:
