@@ -7,6 +7,11 @@ from haxdex.gui.common.qt_model_roles import CustomModelRole
 
 @beartype
 class ColumnSortFilterProxyModel(QSortFilterProxyModel):
+    """
+    Sort-filter proxy model with support for the individual
+    columns being sorted, filtered.
+    """
+
     def __init__(self, parent: None | object = None) -> None:
         super().__init__(parent)
         self.sortPriority: tuple[int, ...] = tuple()
@@ -19,6 +24,11 @@ class ColumnSortFilterProxyModel(QSortFilterProxyModel):
         self.defaultFilterRole: int = CustomModelRole.FilterDataRole.value
 
     def setSortPriority(self, columns: Sequence[int]) -> None:
+        """
+        Set sorting priority for all of the underlying columns. The list of
+        values must be unique, match the target column size. E.g. `[0, 3, 2, 1]`
+        will sort by the first column, then by the last one and so on.
+        """
         priority = tuple(columns)
         if len(set(priority)) != len(priority):
             duplicate = next(
@@ -42,6 +52,9 @@ class ColumnSortFilterProxyModel(QSortFilterProxyModel):
         self.sort(0, self.sortOrder())
 
     def setSortRule(self, column: int, rule: None | Callable[[Any, Any], int]) -> None:
+        """
+        Set or remove the comparison function used to sort the column.
+        """
         match rule:
             case None:
                 self.sortRules.pop(column, None)

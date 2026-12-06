@@ -32,6 +32,11 @@ class IndexServiceTestState:
     act: ActionConfig
 
 
+# FIXME: This function must be moved out of the core tests, as it
+# depends on the set of indexers that are only relevant in the context
+# of the file tree view tests. Or, alternatively, merge the haxdex
+# action and the indexer core, keep this function here, but remove
+# the direct usage of the hardcoded subset of indexers.
 @beartype
 def init_core_index_service(
     stable_test_dir: Path,
@@ -84,6 +89,9 @@ def init_core_index_service(
             paths=index_paths,
             reset=True,
         ),
+        # FIXME: Indexer types config must be used here, and the
+        # indexer_types for the index service config must be pulled
+        # from the auto-indexing collection in the base indexer type.
         indexer_configs={
             FFProbeIndexer: FFProbeIndexer.config_type(),
             ExifMetadataIndexer: ExifMetadataIndexer.config_type(),

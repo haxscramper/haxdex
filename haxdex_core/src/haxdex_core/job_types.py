@@ -166,11 +166,16 @@ class BaseIndexer[
 
     Indexer might depend on other indexers or resources, the runtime will manage the
     ordering of the indexer execution.
+
+    A single indexer instance is created for the duration of the full indexer run. The
+    indexer can be stateful and support multi-threading if the max_parallel is more than
+    one. The job runtime handles the parllel execution.
     """
 
-    result_schema: ClassVar[MetaData]
     table_type: type[T]
+    "Runtime access to the sqlalchemy declarative base for the table, auto-filled"
     config_type: type[C]
+    "Runtime access to the target config type, auto-filled"
     config: C
     required_assets: tuple[type[BaseIndexer], ...] = ()
     required_resources: tuple[type[BaseResource], ...] = ()
@@ -253,6 +258,7 @@ class BaseIndexer[
 
     @classmethod
     def get_types(cls) -> tuple[type[BaseIndexer], ...]:
+        "Get full list of indexers derived from the base indexer; auto-tracked"
         return tuple(
             indexer_type
             for indexer_type in BaseIndexer._registry

@@ -27,6 +27,13 @@ from haxdex_core.types import AnyFileRef, get_file_hash
 
 
 class IndexerStore:
+    """
+    Wrapper for storing results of a single indexer. The base indexer declares
+    the table schema and the main table, the indexer store manages creation of the
+    database, resetting it as needed, and provides an API to access the resulting
+    content.
+    """
+
     def __init__(
         self,
         path: Path,

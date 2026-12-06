@@ -23,6 +23,11 @@ from haxdex_core.types import AnyFileRef, FileRef, IndexerRequest
 
 @dataclass(frozen=True)
 class PreparedFile:
+    """
+    File matched against which indexers can be run for the specified
+    path.
+    """
+
     ref: FileRef
     path: Path
     eligible_indexers: frozenset[type[BaseIndexer]]
@@ -67,6 +72,12 @@ class ExecutionPlan:
 
 
 class IndexRuntime:
+    """
+    Indexer runtime is the main class managing the execution of the indexers.
+    The runtime expects all indexers and DBs to be created already, and only
+    deals with the order of how they are executed.
+    """
+
     def __init__(
         self,
         ctx: RunContext,

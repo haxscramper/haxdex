@@ -10,6 +10,23 @@ from haxdex.gui.common.qt_model_roles import CustomModelRole
 
 @beartype
 class ColumnSpec(ABC):
+    """
+    Base class for the column-based models. This class is intended to
+    pivot how the qt models are defined and managed by providing an API
+    for the single-cell operations.
+
+    The Qt abstract item model allows user to override the "get data at
+    index" operation and similar ones -- but if you handle one column
+    you also need to handle the rest, and do it all in a single
+    monolithic model. This class is instead designed to be slotted
+    into the AbstractColumnItemModel that handles all the repetitive
+    definitions like row count, column count and the rest.
+
+    All methods defined for the column spec are modeled after the
+    corresponding abstract item model versions, but only for the single
+    item at the specified index.
+    """
+
     @abstractmethod
     def data(
         self,
@@ -46,6 +63,11 @@ class ColumnSpec(ABC):
 
 @beartype
 class AbstractColumnItemModel(QAbstractItemModel):
+    """
+    Implement all the item model features based on the
+    nested column definitions.
+    """
+
     def __init__(
         self,
         columns: Sequence[ColumnSpec],

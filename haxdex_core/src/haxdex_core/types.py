@@ -15,12 +15,20 @@ class RootRef(BaseModel, extra="forbid", frozen=True):
 
 
 class FileRef(BaseModel, extra="forbid", frozen=True):
+    """
+    A triple uniquely identifying the specific file in the indexed directory and
+    its content. The relative file is resolved by joining with root, to allow for
+    directory moves without having to re-index anything.
+    """
+
     hash: FileHash
     relative: str
     root: RootRef
 
 
 class IndexerRequest(BaseModel, extra="forbid", frozen=True):
+    "Base type for the incoming indexer requests used for BaseIndexer.run"
+
     file_ref: FileRef
 
     def get_hash_str(self) -> str:
