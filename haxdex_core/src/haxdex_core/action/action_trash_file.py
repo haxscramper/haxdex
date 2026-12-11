@@ -4,18 +4,22 @@ import shutil
 from pathlib import Path
 
 from beartype import beartype
-from beartype.typing import ClassVar
+from beartype.typing import ClassVar, override
 from haxdex_core.action.action_db import OperationRow
 from haxdex_core.action.action_handler import (
+    ActionContext,
     ActionHandler,
     ActionHandlerConfig,
     BaseAction,
 )
+from haxdex_core.types import FileRef
+from hstd_py_lib.pydantic_utils import model_update
 from loguru import logger
 
 
 class TrashAction(BaseAction):
     kind: ClassVar[str] = "trash"
+    original_file: FileRef
 
 
 class TrashActionHandlerConfig(ActionHandlerConfig):
@@ -41,10 +45,15 @@ def validate_output_path(dest: Path) -> None:
 class TrashActionHandler(ActionHandler[TrashAction]):
     config_type = TrashActionHandlerConfig
 
-    def __init__(self, config: TrashActionHandlerConfig) -> None:
-        super().__init__(config=config)
-        self.trash_root = config.trash_root
+    def __init__(self, ctx: ActionContext, config: TrashActionHandlerConfig) -> None:
+        super().__init__(ctx=ctx, config=config)
+        self.trash_root = ctx.runtime.db.add_root(
+            f"{self.get_name()}_root", config.trash_root
+        )
         self.dry_run = config.dry_run
+
+    def _get_deleted_ref(self, action: TrashAction) -> FileRef:
+        return model_update(action.original_file, root=self.trash_root)
 
     def _get_base_dest(self, action: TrashAction) -> Path:
         return self.trash_root / action.file.root / action.file.root_relative
@@ -94,8 +103,11 @@ class TrashActionHandler(ActionHandler[TrashAction]):
 
         return best_path
 
-    def do_action(self, row: OperationRow, action: TrashAction) -> None:
-        src = Path(action.file).absolute()
+    @beartype
+    def do_action(
+        self, ctx: ActionContext, row: OperationRow, action: TrashAction
+    ) -> None:
+        src = ctx.as_path(action.file)
         dest = self.get_dest_forward(action).absolute()
 
         logger.debug(f"do trash: executing move('{src}' -> '{dest}')")
@@ -106,7 +118,10 @@ class TrashActionHandler(ActionHandler[TrashAction]):
         validate_output_path(dest)
         shutil.move(str(src), str(dest))
 
-    def undo_action(self, row: OperationRow, action: TrashAction) -> None:
+    @override
+    def undo_action(
+        self, ctx: ActionContext, row: OperationRow, action: TrashAction
+    ) -> None:
         restore_dest = Path(action.file).absolute()
         trash_src = self.get_dest_undo(action).absolute()
 
@@ -125,9 +140,9 @@ class TrashActionHandler(ActionHandler[TrashAction]):
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def verify_consistency_single(self, action: TrashAction) -> None:
-        src = Path(action.file).absolute()
+        src = self.ctx.as_path(action.file)
 
-        if src == self.trash_root.absolute():
+        if src == self.ctx.as_path(self.trash_root):
             raise ValueError(f"Trash source cannot be trash root: {src}")
 
         do_dest = self.get_dest_forward(action).absolute()

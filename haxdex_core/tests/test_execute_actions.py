@@ -8,23 +8,33 @@ from haxdex_core.action.action_execute import (
     ActionExecutionConfig,
     ActionExecutor,
 )
-from haxdex_core.action.action_handler import BaseAction
+from haxdex_core.action.action_handler import ActionContext, BaseAction
 from haxdex_core.action.action_move_file import MoveAction
 from haxdex_core.action.action_trash_file import TrashAction
+from haxdex_core.core_tests import trivial_runtime as runtime  # noqa
 from haxdex_core.job_runtime import IndexRuntime
+from hstd_py_lib.os_utils import ensure_clean_dir
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 
 @pytest.fixture
-def action_executor(stable_test_dir: Path) -> ActionExecutor:
+def action_ctx(
+    runtime: IndexRuntime,  # noqa: F811
+) -> ActionContext:
+    return ActionContext(runtime=runtime)
+
+
+@pytest.fixture
+def action_executor(stable_test_dir: Path, action_ctx: ActionContext) -> ActionExecutor:
     config = ActionExecutionConfig(
         trash_root=stable_test_dir / "trash",
         sqlite_path=stable_test_dir / "ops.sqlite",
         dry_run=False,
         output_directory=stable_test_dir / "result",
     )
-    executor = ActionExecutor(config=config)
+    ensure_clean_dir(config.trash_root)
+    executor = ActionExecutor(ctx=action_ctx, config=config)
     executor.init_db()
     return executor
 

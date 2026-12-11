@@ -7,7 +7,7 @@ from beartype import beartype
 from beartype.typing import Iterable, Optional, Sequence
 from haxdex_core.action.action_cfg import ActionExecutionConfig
 from haxdex_core.action.action_db import OperationRow
-from haxdex_core.action.action_handler import ActionHandler, BaseAction
+from haxdex_core.action.action_handler import ActionContext, ActionHandler, BaseAction
 from haxdex_core.action.action_move_file_verify import verify_move_file_actions
 from haxdex_core.utils import dump_with_type
 from hstd_py_lib.pydantic_utils import model_from_json_data, model_to_json_data
@@ -27,7 +27,7 @@ def _now() -> datetime:
 
 @beartype
 class ActionExecutor:
-    def __init__(self, config: ActionExecutionConfig) -> None:
+    def __init__(self, ctx: ActionContext, config: ActionExecutionConfig) -> None:
         self.config = config
         # TODO: Connection to external databases should be
         # done through a helper function, using duck db connector
@@ -39,9 +39,10 @@ class ActionExecutor:
         self.config.output_directory.mkdir(parents=True, exist_ok=True)
         self.handlers: dict[str, ActionHandler] = {
             kind: handler_type(
+                ctx=ctx,
                 config=handler_type.get_config_type().model_validate(
                     self.config, from_attributes=True
-                )
+                ),
             )
             for kind, handler_type in ActionHandler.get_type_map().items()
         }
@@ -53,24 +54,16 @@ class ActionExecutor:
 
     def verify_actions_consistency(self, actions: Iterable[BaseAction]) -> None:
         action_list = list(actions)
-        had_self_validation_failure = False
 
         for action in action_list:
             kind = action.kind
             if kind not in self.handlers:
-                raise ValueError(f"Unsupported action kind: {kind}")
+                raise ValueError(
+                    f"Unsupported action kind: {kind!r}, supported {sorted(self.handlers.keys())}. "
+                    "Check if the class is imported and is not an abstract class."
+                )
 
-            try:
-                self.handlers[kind].verify_consistency_single(action)
-
-            except Exception:
-                logger.error("self-validation check failed")
-                had_self_validation_failure = True
-
-        if had_self_validation_failure:
-            raise ValueError(
-                "Had self-validation consistency failures for the actions, cannot execute"
-            )
+            self.handlers[kind].verify_consistency_single(action)
 
         verify_move_file_actions(action_list)
 

@@ -98,4 +98,5 @@ ignore = [
             # every single function argument that is a list, tuple, set, dict
             # etc.
     "PIE808", # "unnecessary" start argument for `range()`
+    "RUF100",
 ]

@@ -1,20 +1,24 @@
 from __future__ import annotations
 
+import hashlib
 import inspect
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from pathlib import Path
 from types import get_original_bases
 from typing import get_args, get_origin
 
+from beartype import beartype
 from beartype.typing import Any, ClassVar, Mapping, cast
 from haxdex_core.action.action_db import OperationRow
-from haxdex_core.types import FileRef
+from haxdex_core.job_runtime import IndexRuntime
+from haxdex_core.types import FileRef, RootRef
+from hstd_py_lib.pydantic_utils import FrozenModel
 from pydantic import BaseModel, model_validator
 from pydantic_core import PydanticCustomError
 
 
-class BaseAction(BaseModel, extra="forbid"):
-    file: FileRef
+class BaseAction(FrozenModel):
     message: str | None = None
     kind: ClassVar[str]
 
@@ -64,6 +68,15 @@ def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
     return result
 
 
+@beartype
+@dataclass
+class ActionContext:
+    runtime: IndexRuntime
+
+    def as_path(self, ref: FileRef | RootRef) -> Path:
+        return self.runtime.db.get_path(ref)
+
+
 class ActionHandler[A: BaseAction](ABC):
     """
     Action handler is a base interface for executing and reverting a single action type.
@@ -103,7 +116,8 @@ class ActionHandler[A: BaseAction](ABC):
 
         ActionHandler._registry.append(cls)
 
-    def __init__(self, config: ActionHandlerConfig) -> None:
+    def __init__(self, ctx: ActionContext, config: ActionHandlerConfig) -> None:
+        self.ctx = ctx
         config_type = self.get_config_type()
         if not isinstance(config, config_type):
             raise TypeError(
@@ -155,9 +169,8 @@ class ActionHandler[A: BaseAction](ABC):
     def undo_action(self, row: OperationRow, action: A) -> None:
         raise NotImplementedError
 
-    @abstractmethod
     def get_hash(self, action: A) -> str:
-        raise NotImplementedError
+        return hashlib.sha256(action.model_dump_json().encode("utf-8")).hexdigest()
 
     @abstractmethod
     def verify_consistency_single(self, action: A) -> None:

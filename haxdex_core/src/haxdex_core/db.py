@@ -162,8 +162,12 @@ class IndexDatabase:
     def get_root(self, root: RootRef) -> Path:
         return self.roots[root.name]
 
-    def get_path(self, ref: FileRef) -> Path:
-        return self.get_root(ref.root) / ref.relative
+    def get_path(self, ref: FileRef | RootRef) -> Path:
+        if isinstance(ref, FileRef):
+            return self.get_root(ref.root).joinpath(ref.relative).absolute()
+
+        else:
+            return self.get_root(ref).absolute()
 
     def as_ref(self, root: RootRef, path: Path) -> FileRef:
         root_path = self.get_root(root)
