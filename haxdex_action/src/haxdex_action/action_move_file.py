@@ -5,7 +5,11 @@ from pathlib import Path
 from beartype import beartype
 from beartype.typing import ClassVar
 from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import ActionHandler, BaseAction
+from haxdex_action.action_handler import (
+    ActionHandler,
+    ActionHandlerConfig,
+    BaseAction,
+)
 from loguru import logger
 
 
@@ -14,19 +18,22 @@ class MoveAction(BaseAction):
     dest: str
 
 
-class MoveActionHandler(ActionHandler):
-    action_type = MoveAction
+class MoveActionHandlerConfig(ActionHandlerConfig):
+    dry_run: bool
+
+
+class MoveActionHandler(ActionHandler[MoveAction]):
+    config_type = MoveActionHandlerConfig
 
     @beartype
-    def __init__(self, dry_run: bool) -> None:
-        self.dry_run = dry_run
+    def __init__(self, config: MoveActionHandlerConfig) -> None:
+        super().__init__(config=config)
+        self.dry_run = config.dry_run
 
     @beartype
-    def do_action(self, row: OperationRow, action: BaseAction) -> None:
-        assert isinstance(action, MoveAction)
+    def do_action(self, row: OperationRow, action: MoveAction) -> None:
         _ = row
         dest = action.dest
-        assert dest is not None
         src = action.file.path
 
         logger.info(f"do action for file move: executing move({src} -> {dest}")
@@ -37,8 +44,7 @@ class MoveActionHandler(ActionHandler):
         shutil.move(str(src), str(dest))
 
     @beartype
-    def undo_action(self, row: OperationRow, action: BaseAction) -> None:
-        assert isinstance(action, MoveAction)
+    def undo_action(self, row: OperationRow, action: MoveAction) -> None:
         _ = row
         dest = action.file.path
         src = Path(action.dest)
@@ -51,25 +57,19 @@ class MoveActionHandler(ActionHandler):
         shutil.move(str(src), str(dest))
 
     @beartype
-    def get_hash(self, action: BaseAction) -> str:
-        assert isinstance(action, MoveAction)
+    def get_hash(self, action: MoveAction) -> str:
         src = action.file.path
         dest = action.dest
-        assert dest is not None
         payload = f"move|{src}|{dest}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @beartype
-    def verify_consistency_single(self, action: BaseAction) -> None:
-        assert isinstance(action, MoveAction)
-        if action.dest is None:
-            raise ValueError(f"Destination is set to None")
-
+    def verify_consistency_single(self, action: MoveAction) -> None:
         dest = action.dest
         src = action.file.path
 
         if not Path(src).exists():
-            raise ValueError(f"Move source path does not exist")
+            raise ValueError(f"Move source path does not exist: {src}")
 
-        if src == dest:
+        if Path(src) == Path(dest):
             raise ValueError(f"Move source and destination must differ: {src}")

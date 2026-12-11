@@ -1,7 +1,12 @@
+from __future__ import annotations
+
+import inspect
 from abc import ABC, abstractmethod
 from pathlib import Path
+from types import get_original_bases
+from typing import get_args, get_origin
 
-from beartype.typing import Any, ClassVar, Mapping
+from beartype.typing import Any, ClassVar, Mapping, cast
 from haxdex_action.action_db import OperationRow
 from haxdex_view_tree.columns.file_tree_column import FileTreeNode
 from pydantic import BaseModel, model_validator
@@ -37,26 +42,125 @@ class BaseAction(BaseModel, extra="forbid"):
         return data
 
 
-# TODO: Update the action handler auto-registration and
-# configuration methods in line with the base indexer and base resource, to use generic
-# base and automatically register all the relevant types.
-class ActionHandler(ABC):
-    action_type: ClassVar[type[BaseAction]]
+class ActionHandlerConfig(BaseModel, extra="forbid"):
+    pass
+
+
+def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
+    result: dict[str, type] = {}
+
+    for item in types:
+        name = item.action_type.kind
+        existing = result.get(name)
+        if existing is not None:
+            raise ValueError(
+                f"Duplicate {kind} name {name!r}: "
+                f"{existing.__module__}.{existing.__qualname__} and "
+                f"{item.__module__}.{item.__qualname__}"
+            )
+
+        result[name] = item
+
+    return result
+
+
+class ActionHandler[A: BaseAction](ABC):
+    """
+    Action handler is a base interface for executing and reverting a single action type.
+    The handler declares the action type it can process, and the runtime uses the
+    auto-tracked registry to build the handler map without importing every handler.
+    """
+
+    action_type: type[A]
+    "Runtime access to the target action type, auto-filled"
+    config_type: type[ActionHandlerConfig]
+    "Runtime access to the handler config type, declared by the derived class"
+
+    _registry: ClassVar[list[type[ActionHandler]]] = []
+
+    def __init_subclass__(cls) -> None:
+        super().__init_subclass__()
+
+        for base in get_original_bases(cls):
+            if get_origin(base) is ActionHandler:
+                (action_type,) = get_args(base)
+
+                if not isinstance(action_type, type) or not issubclass(
+                    action_type, BaseAction
+                ):
+                    raise TypeError(
+                        f"{cls.__qualname__}: action parameter {action_type!r} "
+                        "must be a concrete subclass of BaseAction"
+                    )
+
+                cls.action_type = cast(type[A], action_type)
+                break
+        else:
+            raise TypeError(
+                f"{cls.__qualname__}: expected a parameterized base "
+                "ActionHandler[ConcreteAction]"
+            )
+
+        ActionHandler._registry.append(cls)
+
+    def __init__(self, config: ActionHandlerConfig) -> None:
+        config_type = self.get_config_type()
+        if not isinstance(config, config_type):
+            raise TypeError(
+                f"Action handler {self.get_name()!r} requires config of type "
+                f"{config_type.__qualname__}, got {type(config).__qualname__}"
+            )
+
+        self.config = config
+
+    @classmethod
+    def get_name(cls) -> str:
+        return cls.__name__
+
+    @classmethod
+    def get_types(cls) -> tuple[type[ActionHandler], ...]:
+        "Get full list of action handlers derived from the base handler; auto-tracked"
+        return tuple(
+            handler_type
+            for handler_type in ActionHandler._registry
+            if not inspect.isabstract(handler_type)
+        )
+
+    @classmethod
+    def get_type_map(cls) -> dict[str, type[ActionHandler]]:
+        return _build_type_map(cls.get_types(), "action handler")
+
+    @classmethod
+    def get_action_type(cls) -> type[A]:
+        return cls.action_type
+
+    @classmethod
+    def get_config_type(cls) -> type[ActionHandlerConfig]:
+        config_type = getattr(cls, "config_type", None)
+        if not isinstance(config_type, type) or not issubclass(
+            config_type, ActionHandlerConfig
+        ):
+            raise TypeError(
+                f"Action handler {cls.__qualname__} has invalid config_type, "
+                f"got {config_type}, but expected a subclass of ActionHandlerConfig"
+            )
+
+        return config_type
 
     @abstractmethod
-    def do_action(self, row: OperationRow, action: BaseAction) -> None:
+    def do_action(self, row: OperationRow, action: A) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def undo_action(self, row: OperationRow, action: BaseAction) -> None:
+    def undo_action(self, row: OperationRow, action: A) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def get_hash(self, action: BaseAction) -> str:
+    def get_hash(self, action: A) -> str:
         raise NotImplementedError
 
     @abstractmethod
-    def verify_consistency_single(self, action: BaseAction) -> None:
+    def verify_consistency_single(self, action: A) -> None:
         raise NotImplementedError
 
 

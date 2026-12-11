@@ -2,34 +2,19 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 from beartype import beartype
-from beartype.typing import Optional, Sequence, TypeVar
+from beartype.typing import Iterable, Optional, Sequence
 from haxdex_action.action_cfg import ActionExecutionConfig
 from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import ActionHandler
-from haxdex_action.action_list_model import (
-    BaseAction,
-    to_action_handler_map,
-)
-from haxdex_action.action_move_file import (
-    MoveActionHandler,
-)
-from haxdex_action.action_trash_file import (
-    TrashActionHandler,
-)
-from haxdex_action.action_video_convert import (
-    VideoConvertActionHandler,
-)
+from haxdex_action.action_handler import ActionHandler, BaseAction
+from haxdex_action.action_move_file_verify import verify_move_file_actions
 from haxdex_core.utils import dump_with_type
 from hstd_py_lib.pydantic_utils import model_from_json_data, model_to_json_data
 from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
-
-T = TypeVar("T", bound=BaseModel)
 
 _PENDING_STR = "pending"
 _DONE_STR = "done"
@@ -52,50 +37,25 @@ class ActionExecutor:
         )
 
         self.config.output_directory.mkdir(parents=True, exist_ok=True)
-        # TODO: Create the handler map from the list of the action
-        # handler derived classes rather than having to import them
-        # all in the execution handler. This would make it possible
-        # to move the execution handler into the haxdex core without
-        # moving all the action handlers with them as well, breaking
-        # the dependency action.
-        self.handlers: dict[str, ActionHandler] = to_action_handler_map(
-            [
-                MoveActionHandler(
-                    dry_run=self.config.dry_run,
-                ),
-                TrashActionHandler(
-                    trash_root=self.config.trash_root,
-                    dry_run=self.config.dry_run,
-                ),
-                VideoConvertActionHandler(
-                    dry_run=self.config.dry_run,
-                    output_directory=self.config.output_directory,
-                ),
-            ]
-        )
+        self.handlers: dict[str, ActionHandler] = {
+            kind: handler_type(
+                config=handler_type.get_config_type().model_validate(
+                    self.config, from_attributes=True
+                )
+            )
+            for kind, handler_type in ActionHandler.get_type_map().items()
+        }
 
     def init_db(self) -> None:
         from haxdex_action.action_db import Base
 
         Base.metadata.create_all(self.engine)
 
-    # TODO: Action consistentcy verification must be a derived method
-    # there are multiple subsets of the action handlers that will
-    # have to validate the sequence of operations -- the move/convert/
-    # and trash hardcoded here is one such subset, but later on the
-    # "image convert" action might appear, or "generate tags" action.
-    # the action verification logic for this specific method
-    # must be moved into a standalone function that will accept an
-    # iterable of actions -- not sequence -- and will check them
-    # as needed.
-    def verify_actions_consistency(self, actions: Sequence[BaseAction]) -> None:
-        move_counts: dict[Path, int] = {}
-        convert_counts: dict[Path, int] = {}
-        trash_paths: set[Path] = set()
-
+    def verify_actions_consistency(self, actions: Iterable[BaseAction]) -> None:
+        action_list = list(actions)
         had_self_validation_failure = False
 
-        for action in actions:
+        for action in action_list:
             kind = action.kind
             if kind not in self.handlers:
                 raise ValueError(f"Unsupported action kind: {kind}")
@@ -103,52 +63,16 @@ class ActionExecutor:
             try:
                 self.handlers[kind].verify_consistency_single(action)
 
-            except Exception as e:
+            except Exception:
                 logger.exception("self-validation check failed")
                 had_self_validation_failure = True
-                continue
-
-            src = action.file.path
-
-            match kind:
-                #
-                case "move":
-                    move_counts[src] = move_counts.get(src, 0) + 1
-                case "trash":
-                    trash_paths.add(src)
-                case "video_convert":
-                    convert_counts[src] = convert_counts.get(src, 0) + 1
-                case _:
-                    raise ValueError(f"Unsupported action kind: {kind}")
 
         if had_self_validation_failure:
             raise ValueError(
-                f"Had self-validation consistency failures for the actions, cannot execute"
+                "Had self-validation consistency failures for the actions, cannot execute"
             )
 
-        for src, count in move_counts.items():
-            if 1 < count:
-                raise ValueError(
-                    f"Multiple move actions from the same source path: {src}"
-                )
-            if src in trash_paths:
-                raise ValueError(
-                    f"Conflicting move and trash action for source path: {src}"
-                )
-            if src in convert_counts:
-                raise ValueError(
-                    f"Conflicting move and video_convert action for source path: {src}"
-                )
-
-        for src, count in convert_counts.items():
-            if 1 < count:
-                raise ValueError(
-                    f"Multiple video_convert actions from the same source path: {src}"
-                )
-            if src in trash_paths:
-                raise ValueError(
-                    f"Conflicting video_convert and trash action for source path: {src}"
-                )
+        verify_move_file_actions(action_list)
 
     def register_actions(self, actions: Sequence[BaseAction]) -> None:
         self.verify_actions_consistency(actions)

@@ -8,7 +8,11 @@ from pathlib import Path
 from beartype import beartype
 from beartype.typing import ClassVar
 from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import ActionHandler, BaseAction
+from haxdex_action.action_handler import (
+    ActionHandler,
+    ActionHandlerConfig,
+    BaseAction,
+)
 from haxdex_view_tree.columns.video_convert_column import (
     VideoConvertData,
     VideoConvertTarget,
@@ -31,19 +35,21 @@ class VideoConvertAction(BaseAction):
     target: VideoConvertData
 
 
-class VideoConvertActionHandler(ActionHandler):
-    action_type = VideoConvertAction
+class VideoConvertActionHandlerConfig(ActionHandlerConfig):
+    output_directory: Path
+    dry_run: bool
+    vaapi_device: Path = Path("/dev/dri/renderD128")
+
+
+class VideoConvertActionHandler(ActionHandler[VideoConvertAction]):
+    config_type = VideoConvertActionHandlerConfig
 
     @beartype
-    def __init__(
-        self,
-        output_directory: Path,
-        dry_run: bool,
-        vaapi_device: Path = Path("/dev/dri/renderD128"),
-    ) -> None:
-        self.output_directory = output_directory.absolute()
-        self.dry_run = dry_run
-        self.vaapi_device = vaapi_device
+    def __init__(self, config: VideoConvertActionHandlerConfig) -> None:
+        super().__init__(config=config)
+        self.output_directory = config.output_directory.absolute()
+        self.dry_run = config.dry_run
+        self.vaapi_device = config.vaapi_device
 
     _VAAPI_MIN_DIM = 128
     _VAAPI_MAX_DIM = 4096
@@ -69,8 +75,7 @@ class VideoConvertActionHandler(ActionHandler):
         return dest.with_suffix(".mkv")
 
     @beartype
-    def do_action(self, row: OperationRow, action: BaseAction) -> None:
-        assert isinstance(action, VideoConvertAction)
+    def do_action(self, row: OperationRow, action: VideoConvertAction) -> None:
         src = Path(action.file.path).absolute()
         dest = self.dest_path(action)
 
@@ -189,8 +194,7 @@ class VideoConvertActionHandler(ActionHandler):
         subprocess.run(command, check=True)
 
     @beartype
-    def undo_action(self, row: OperationRow, action: BaseAction) -> None:
-        assert isinstance(action, VideoConvertAction)
+    def undo_action(self, row: OperationRow, action: VideoConvertAction) -> None:
         dest = self.dest_path(action)
 
         if self.dry_run:
@@ -206,16 +210,14 @@ class VideoConvertActionHandler(ActionHandler):
             dest.unlink()
 
     @beartype
-    def get_hash(self, action: BaseAction) -> str:
-        assert isinstance(action, VideoConvertAction)
+    def get_hash(self, action: VideoConvertAction) -> str:
         src = action.file.path
         target = action.target.target
         payload = f"video_convert|{src}|{self.output_directory}|{target}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @beartype
-    def verify_consistency_single(self, action: BaseAction) -> None:
-        assert isinstance(action, VideoConvertAction)
+    def verify_consistency_single(self, action: VideoConvertAction) -> None:
         src = Path(action.file.path).absolute()
         dest = self.dest_path(action)
 

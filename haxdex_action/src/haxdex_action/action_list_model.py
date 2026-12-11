@@ -30,14 +30,6 @@ from PyQt6.QtCore import (
 from haxdex.gui.common.qt_model_roles import CustomModelRole
 
 
-def to_action_handler_map(handlers: list[ActionHandler]) -> dict[str, ActionHandler]:
-    types: dict[str, ActionHandler] = dict()
-    for handler in handlers:
-        types[handler.action_type.kind] = handler
-
-    return types
-
-
 def to_action_types_map(handlers: list[ActionHandler]) -> dict[str, type[BaseAction]]:
     types: dict[str, type[BaseAction]] = dict()
     for handler in handlers:
