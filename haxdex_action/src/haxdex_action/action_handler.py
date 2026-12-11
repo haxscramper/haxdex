@@ -13,6 +13,9 @@ class BaseAction(BaseModel, extra="forbid"):
     message: str | None = None
     kind: ClassVar[str]
 
+    # TODO: Remove the kind field for the action handler, instead the
+    # conversion handler should define the automatic registry to
+    # handle the de-serialization of the stored types.
     @model_validator(mode="before")
     @classmethod
     def _check_and_strip_kind(cls, data: Any) -> Any:

@@ -10,6 +10,11 @@ class Base(DeclarativeBase):
 
 
 class OperationRow(Base):
+    """
+    List of the operaions that have been completed or are planned
+    to be completed on the indexed content.
+    """
+
     __tablename__ = "operations"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

@@ -87,6 +87,8 @@ def stfu_logs():
     )
 
 
+# FIXME: This function is redundant and should be merged with
+# the "to_debug_json" from the hstd_py_lib
 def dump_with_type(
     obj: Any,
     include_single_underscore_attrs: bool = False,

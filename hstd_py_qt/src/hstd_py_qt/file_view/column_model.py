@@ -117,10 +117,10 @@ class AbstractColumnItemModel(QAbstractItemModel):
             case True:
                 changed = self.columns[index.column()].setData(index, value, role)
 
-        if changed:
-            self.dataChanged.emit(index, index, [role])
+                if changed:
+                    self.dataChanged.emit(index, index, [role])
 
-        return changed
+                return changed
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         match index.isValid():

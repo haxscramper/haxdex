@@ -44,11 +44,20 @@ def _now() -> datetime:
 class ActionExecutor:
     def __init__(self, config: ActionExecutionConfig) -> None:
         self.config = config
+        # TODO: Connection to external databases should be
+        # done through a helper function, using duck db connector
+        # instead of having to manually write the sqlite every time.
         self.engine = create_engine(
             f"sqlite+pysqlite:///{self.config.sqlite_path}", future=True
         )
 
         self.config.output_directory.mkdir(parents=True, exist_ok=True)
+        # TODO: Create the handler map from the list of the action
+        # handler derived classes rather than having to import them
+        # all in the execution handler. This would make it possible
+        # to move the execution handler into the haxdex core without
+        # moving all the action handlers with them as well, breaking
+        # the dependency action.
         self.handlers: dict[str, ActionHandler] = to_action_handler_map(
             [
                 MoveActionHandler(
@@ -70,6 +79,15 @@ class ActionExecutor:
 
         Base.metadata.create_all(self.engine)
 
+    # TODO: Action consistentcy verification must be a derived method
+    # there are multiple subsets of the action handlers that will
+    # have to validate the sequence of operations -- the move/convert/
+    # and trash hardcoded here is one such subset, but later on the
+    # "image convert" action might appear, or "generate tags" action.
+    # the action verification logic for this specific method
+    # must be moved into a standalone function that will accept an
+    # iterable of actions -- not sequence -- and will check them
+    # as needed.
     def verify_actions_consistency(self, actions: Sequence[BaseAction]) -> None:
         move_counts: dict[Path, int] = {}
         convert_counts: dict[Path, int] = {}
@@ -93,6 +111,7 @@ class ActionExecutor:
             src = action.file.path
 
             match kind:
+                #
                 case "move":
                     move_counts[src] = move_counts.get(src, 0) + 1
                 case "trash":
@@ -211,11 +230,16 @@ class ActionExecutor:
         return result
 
     def execute_pending(self, max_operations: Optional[int] = None) -> int:
+        """
+        Execute all pending operations or untill max count
+        """
         self.config.trash_root.mkdir(parents=True, exist_ok=True)
         executed = 0
         with Session(self.engine) as session:
             rows = list(
                 session.scalars(
+                    # The table of actions intentionally acts as a queue
+                    # right now parallel execution is not supported.
                     select(OperationRow)
                     .where(OperationRow.status == _PENDING_STR)
                     .order_by(OperationRow.id.asc())
@@ -226,6 +250,8 @@ class ActionExecutor:
                     break
                 action = self._load_action(row)
                 if self.config.dry_run:
+                    # Try-catch might throw, but there is no wrapper
+                    # code around this, deliberately.
                     self.handlers[row.kind].do_action(row, action)
 
                 else:
