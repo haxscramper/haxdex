@@ -1,20 +1,30 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from hstd_py_lib.pydantic_utils import FrozenModel
 
 
-class FileHash(BaseModel, extra="forbid", frozen=True):
+class FileHash(FrozenModel):
     hash: str
 
     def __repr__(self) -> str:
         return self.hash
 
 
-class RootRef(BaseModel, extra="forbid", frozen=True):
+class RootRef(FrozenModel):
     name: str
 
 
-class FileRef(BaseModel, extra="forbid", frozen=True):
+class FilePathRef(FrozenModel):
+    """
+    Reference to the fle under a specified root, does not have a hash field to
+    disambiguate the elements from each other.
+    """
+
+    relative: str
+    root: RootRef
+
+
+class FileRef(FilePathRef):
     """
     A triple uniquely identifying the specific file in the indexed directory and
     its content. The relative file is resolved by joining with root, to allow for
@@ -22,11 +32,9 @@ class FileRef(BaseModel, extra="forbid", frozen=True):
     """
 
     hash: FileHash
-    relative: str
-    root: RootRef
 
 
-class IndexerRequest(BaseModel, extra="forbid", frozen=True):
+class IndexerRequest(FrozenModel):
     "Base type for the incoming indexer requests used for BaseIndexer.run"
 
     file_ref: FileRef
@@ -35,14 +43,28 @@ class IndexerRequest(BaseModel, extra="forbid", frozen=True):
         return self.file_ref.hash.hash
 
 
-type AnyFileRef = FileHash | FileRef | str
+type AnyHashRef = FileHash | FileRef | str
+"Any value that can store the hash of the file"
+type AnyRootedRef = FileRef | FilePathRef | RootRef
+"Any value storing tuple `(root-name, relative-path)`"
 
 
-def get_file_hash(ref: AnyFileRef) -> str:
-    if isinstance(ref, str):
-        return ref
+def get_root(ref: AnyRootedRef) -> RootRef:
+    match ref:
+        case FileRef() | FilePathRef():
+            return ref.root
 
-    if isinstance(ref, FileHash):
-        return ref.hash
+        case RootRef():
+            return ref
 
-    return ref.hash.hash
+
+def get_hash(ref: AnyHashRef) -> str:
+    match ref:
+        case str():
+            return ref
+
+        case FileHash():
+            return ref.hash
+
+        case FileRef():
+            return ref.hash.hash

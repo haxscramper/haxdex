@@ -13,7 +13,14 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from haxdex_core.database import IndexerStore
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.job_type_protocols import BaseIndexerProtocol
-from haxdex_core.types import FileHash, FileRef, RootRef
+from haxdex_core.types import (
+    AnyRootedRef,
+    FileHash,
+    FilePathRef,
+    FileRef,
+    RootRef,
+    get_root,
+)
 
 
 class CatalogBase(DeclarativeBase):
@@ -76,6 +83,9 @@ class IndexDatabase:
             reset_db=False,
         )
 
+        # STYLE: Use the typed representation of the catalog types, it should be
+        # possible to import all the types directly as needed instead of this
+        # untyped bullshit.
         self._roots_table = self._catalog.result_schema.tables["roots"]
         self._files_table = self._catalog.result_schema.tables["files"]
         self._paths_table = self._catalog.result_schema.tables["file_paths"]
@@ -159,32 +169,45 @@ class IndexDatabase:
         self.roots[name] = root
         return RootRef(name=name)
 
-    def get_root(self, root: RootRef) -> Path:
-        return self.roots[root.name]
+    def get_root(self, root: AnyRootedRef) -> Path:
+        return self.roots[get_root(root).name]
 
-    def get_path(self, ref: FileRef | RootRef) -> Path:
-        if isinstance(ref, FileRef):
+    def get_path(self, ref: AnyRootedRef) -> Path:
+        if isinstance(ref, (FileRef, FilePathRef)):
             return self.get_root(ref.root).joinpath(ref.relative).absolute()
 
         else:
             return self.get_root(ref).absolute()
 
-    def as_ref(self, root: RootRef, path: Path) -> FileRef:
+    def as_path_ref(self, root: RootRef, path: Path) -> FilePathRef:
+        "Return the file path reference without computing the hash info"
         root_path = self.get_root(root)
         full_path = path.expanduser().absolute()
         relative = str(full_path.relative_to(root_path))
-        file_hash = self.hash_cache.hash(full_path)
+
+        ref = FilePathRef(relative=relative, root=root)
+
+        return ref
+
+    def as_ref(self, root: RootRef, path: Path) -> FileRef:
+        """
+        Get the file reference and compute the file hash updating the database. This
+        method is used primarily for the indexing, where specific file must exist and
+        deduplicated.
+        """
+        path_ref = self.as_path_ref(root, path)
+        file_hash = self.hash_cache.hash(path)
 
         ref = FileRef(
             hash=file_hash,
-            relative=relative,
+            relative=path_ref.relative,
             root=root,
         )
 
         path_condition = and_(
             self._paths_table.c.file_hash == file_hash.hash,
             self._paths_table.c.root_name == root.name,
-            self._paths_table.c.relative == relative,
+            self._paths_table.c.relative == path_ref.relative,
         )
 
         with self._catalog.transaction() as connection:
@@ -208,9 +231,9 @@ class IndexDatabase:
                     self._paths_table.insert().values(
                         file_hash=file_hash.hash,
                         root_name=root.name,
-                        relative=relative,
-                        suffix=full_path.suffix,
-                        name=full_path.name,
+                        relative=path_ref.relative,
+                        suffix=path.suffix,
+                        name=path.name,
                     )
                 )
 

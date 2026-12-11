@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from beartype import beartype
 from beartype.typing import Iterable, Optional, Sequence
@@ -9,7 +9,8 @@ from haxdex_core.action.action_cfg import ActionExecutionConfig
 from haxdex_core.action.action_db import OperationRow
 from haxdex_core.action.action_handler import ActionContext, ActionHandler, BaseAction
 from haxdex_core.action.action_move_file_verify import verify_move_file_actions
-from haxdex_core.utils import dump_with_type
+from haxdex_core.utils import dump_with_type, ident_to_upper_snake
+from hstd_py_lib.indent_logging import read_logging_config
 from hstd_py_lib.pydantic_utils import model_from_json_data, model_to_json_data
 from loguru import logger
 from pydantic import BaseModel
@@ -22,7 +23,7 @@ _DONE_STR = "done"
 
 @beartype
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @beartype
@@ -35,6 +36,7 @@ class ActionExecutor:
         self.engine = create_engine(
             f"sqlite+pysqlite:///{self.config.sqlite_path}", future=True
         )
+        self.ctx = ctx
 
         self.config.output_directory.mkdir(parents=True, exist_ok=True)
         self.handlers: dict[str, ActionHandler] = {
@@ -42,6 +44,12 @@ class ActionExecutor:
                 ctx=ctx,
                 config=handler_type.get_config_type().model_validate(
                     self.config, from_attributes=True
+                ),
+                log_config=read_logging_config(
+                    ident_to_upper_snake(handler_type.get_name()),
+                    log_file=self.config.output_directory.joinpath(
+                        f"{handler_type.get_name()}.log"
+                    ),
                 ),
             )
             for kind, handler_type in ActionHandler.get_type_map().items()
@@ -65,7 +73,7 @@ class ActionExecutor:
 
             self.handlers[kind].verify_consistency_single(action)
 
-        verify_move_file_actions(action_list)
+        verify_move_file_actions(self.ctx, action_list)
 
     def register_actions(self, actions: Sequence[BaseAction]) -> None:
         self.verify_actions_consistency(actions)

@@ -68,7 +68,7 @@ class HashCache:
         return engine
 
     def hash(self, path: Path) -> FileHash:
-        absolute_path = os.path.abspath(os.fspath(path))
+        absolute_path = str(path.resolve().absolute())
         stat = os.stat(absolute_path)
 
         digest = self._lookup(absolute_path, stat.st_size, stat.st_mtime_ns)

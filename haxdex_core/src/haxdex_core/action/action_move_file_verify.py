@@ -2,11 +2,13 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Iterable
-from haxdex_core.action.action_handler import BaseAction
+from haxdex_core.action.action_handler import ActionContext, BaseAction
+from haxdex_core.action.action_move_file import MoveAction
+from haxdex_core.action.action_trash_file import TrashAction
 
 
 @beartype
-def verify_move_file_actions(actions: Iterable[BaseAction]) -> None:
+def verify_move_file_actions(ctx: ActionContext, actions: Iterable[BaseAction]) -> None:
     """
     Verify the cross-action consistency for the move, trash and video_convert actions.
     The function accepts an iterable of actions and checks the subset of the base
@@ -17,15 +19,13 @@ def verify_move_file_actions(actions: Iterable[BaseAction]) -> None:
     trash_paths: set[Path] = set()
 
     for action in actions:
-        src = action.file.path
-
-        match action.kind:
-            case "move":
+        match action:
+            case MoveAction():
+                src = ctx.as_path(action.source_file)
                 move_counts[src] = move_counts.get(src, 0) + 1
-            case "trash":
+            case TrashAction():
+                src = ctx.as_path(action.original_file)
                 trash_paths.add(src)
-            case "video_convert":
-                convert_counts[src] = convert_counts.get(src, 0) + 1
             case _:
                 continue
 

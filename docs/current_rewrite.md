@@ -201,7 +201,7 @@ def runtime(db: IndexDatabase) -> IndexRuntime:
 - `IndexRuntime(ctx, db, indexer_types, resource_types)` validates that each indexer's `database` is the store returned by `db.get_indexer_database(indexer)`.
 - `get_indexers(indexer_types)` accepts `IndexerId` classes; use `runtime.get_indexers([FileSizeIndexer])`. It does not accept name strings.
 - `get_indexer(indexer_type)` expects the **class**, not a name string.
-- `get_indexer_result(indexer, hashes)` and `get_indexer_result1(indexer, hash)` accept an indexer class or instance and `AnyFileRef` (`FileHash | FileRef | str`).
+- `get_indexer_result(indexer, hashes)` and `get_indexer_result1(indexer, hash)` accept an indexer class or instance and `AnyHashRef`
 - `prepare_files`, `create_plan`, `prepare_and_create_plan`, `execute_plan`, `run_indexers`, and `run_indexer` are the planning and execution entry points.
 - `ExecutionPlan.batches` contains `PlannedIndexerBatch` entries with `indexer`, `file_refs`, and `sub_batches`; `ExecutionPlan.dependencies` is keyed by indexer class.
 - `max_parallel` controls the sub-batch size and the `ThreadPoolExecutor` concurrency.

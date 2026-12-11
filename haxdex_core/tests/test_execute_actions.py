@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -54,12 +55,12 @@ def test_execute_move_and_trash(
     source_trash.write_text("trash", encoding="utf-8")
     move_dest.parent.mkdir(parents=True, exist_ok=True)
 
-    actions: list[BaseAction] = [
+    actions: Sequence[BaseAction] = [
         MoveAction(
-            file=runtime.db.as_ref(root, source_move),
-            dest=str(move_dest),
+            source_file=runtime.db.as_path_ref(root, source_move),
+            target_file=runtime.db.as_path_ref(root, move_dest),
         ),
-        TrashAction(file=runtime.db.as_ref(root, source_trash)),
+        TrashAction(original_file=runtime.db.as_path_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -83,7 +84,7 @@ def test_execute_move_and_trash(
         assert rows[0].action_data is not None
         assert rows[1].action_data is not None
 
-        trash_file = action_executor.config.trash_root / "root" / f"b.txt"
+        trash_file = action_executor.config.trash_root / "root" / "b.txt"
         assert trash_file.exists()
 
 
@@ -101,12 +102,12 @@ def test_resume_execution(
     source_trash.write_text("trash", encoding="utf-8")
     move_dest.parent.mkdir(parents=True, exist_ok=True)
 
-    actions: list[BaseAction] = [
+    actions: Sequence[BaseAction] = [
         MoveAction(
-            file=runtime.db.as_ref(root, source_move),
-            dest=str(move_dest),
+            source_file=runtime.db.as_path_ref(root, source_move),
+            target_file=runtime.db.as_path_ref(root, move_dest),
         ),
-        TrashAction(file=runtime.db.as_ref(root, source_trash)),
+        TrashAction(original_file=runtime.db.as_path_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -141,12 +142,12 @@ def test_revert_done(
     source_trash.write_text("trash", encoding="utf-8")
     move_dest.parent.mkdir(parents=True, exist_ok=True)
 
-    actions: list[BaseAction] = [
+    actions: Sequence[BaseAction] = [
         MoveAction(
-            file=runtime.db.as_ref(root, source_move),
-            dest=str(move_dest),
+            source_file=runtime.db.as_path_ref(root, source_move),
+            target_file=runtime.db.as_path_ref(root, move_dest),
         ),
-        TrashAction(file=runtime.db.as_ref(root, source_trash)),
+        TrashAction(original_file=runtime.db.as_path_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -184,8 +185,8 @@ def test_register_actions_skips_duplicate_same_type(
     move_dest.parent.mkdir(parents=True, exist_ok=True)
 
     action = MoveAction(
-        file=runtime.db.as_ref(root, source),
-        dest=str(move_dest),
+        source_file=runtime.db.as_path_ref(root, source),
+        target_file=runtime.db.as_path_ref(root, move_dest),
     )
 
     action_executor.register_actions(actions=[action])

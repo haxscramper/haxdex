@@ -13,7 +13,7 @@ from haxdex_core.job_types import (
     BaseIndexerOrInstance,
     normalize_indexer_ref,
 )
-from haxdex_core.types import AnyFileRef
+from haxdex_core.types import AnyHashRef
 
 
 def duck_id_autoincrement(cls) -> MappedColumn[int]:
@@ -29,7 +29,7 @@ def duck_id_autoincrement(cls) -> MappedColumn[int]:
 def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
     db: IndexDatabase,
     indexer: BaseIndexerOrInstance[T, C],
-    hashes: Optional[Sequence[AnyFileRef]] = None,
+    hashes: Optional[Sequence[AnyHashRef]] = None,
 ) -> Iterator[T]:
     yield from db.get_indexer_database(indexer).get_select_for_hash_list(
         normalize_indexer_ref(indexer).get_table_type(), hashes
@@ -55,7 +55,7 @@ def get_one_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
 def get_all_results_for_hash(
     db: IndexDatabase,
     indexers: Sequence[BaseIndexerOrInstance],
-    hash: AnyFileRef,
+    hash: AnyHashRef,
 ) -> IndexerToResultMap:
     """
     Get all indexer results for a single provided hash

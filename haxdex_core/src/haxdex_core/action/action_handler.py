@@ -12,7 +12,8 @@ from beartype import beartype
 from beartype.typing import Any, ClassVar, Mapping, cast
 from haxdex_core.action.action_db import OperationRow
 from haxdex_core.job_runtime import IndexRuntime
-from haxdex_core.types import FileRef, RootRef
+from haxdex_core.types import AnyRootedRef
+from hstd_py_lib.indent_logging import IndentedConfigInit, IndentLogger
 from hstd_py_lib.pydantic_utils import FrozenModel
 from pydantic import BaseModel, model_validator
 from pydantic_core import PydanticCustomError
@@ -73,11 +74,11 @@ def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
 class ActionContext:
     runtime: IndexRuntime
 
-    def as_path(self, ref: FileRef | RootRef) -> Path:
+    def as_path(self, ref: AnyRootedRef) -> Path:
         return self.runtime.db.get_path(ref)
 
 
-class ActionHandler[A: BaseAction](ABC):
+class ActionHandler[A: BaseAction](ABC, IndentLogger):
     """
     Action handler is a base interface for executing and reverting a single action type.
     The handler declares the action type it can process, and the runtime uses the
@@ -116,7 +117,15 @@ class ActionHandler[A: BaseAction](ABC):
 
         ActionHandler._registry.append(cls)
 
-    def __init__(self, ctx: ActionContext, config: ActionHandlerConfig) -> None:
+    def __init__(
+        self,
+        ctx: ActionContext,
+        config: ActionHandlerConfig,
+        # TODO: Logging configuration for the individual handlers must be done with the
+        # action handler configuration in some way.
+        log_config: IndentedConfigInit,
+    ) -> None:
+        super().__init__(log_config=log_config)
         self.ctx = ctx
         config_type = self.get_config_type()
         if not isinstance(config, config_type):
@@ -175,6 +184,9 @@ class ActionHandler[A: BaseAction](ABC):
     @abstractmethod
     def verify_consistency_single(self, action: A) -> None:
         raise NotImplementedError
+
+    def as_path(self, path: AnyRootedRef) -> Path:
+        return self.ctx.as_path(path)
 
 
 class ActionResult(ABC):

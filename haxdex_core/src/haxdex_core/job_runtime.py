@@ -21,7 +21,7 @@ from haxdex_core.job_types import (
     ResourceId,
     RunContext,
 )
-from haxdex_core.types import AnyFileRef, FileRef, IndexerRequest
+from haxdex_core.types import AnyHashRef, FileRef, IndexerRequest
 
 
 @dataclass(frozen=True)
@@ -253,14 +253,14 @@ class IndexRuntime:
     def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
         self,
         indexer: BaseIndexerOrInstance[T, C],
-        hashes: Optional[Sequence[AnyFileRef]] = None,
+        hashes: Optional[Sequence[AnyHashRef]] = None,
     ):
         return get_indexer_result(self.db, indexer, hashes)
 
     def get_indexer_result1[T: DeclarativeBase, C: BaseIndexerConfig](
         self,
         indexer: BaseIndexerOrInstance[T, C],
-        h: AnyFileRef,
+        h: AnyHashRef,
     ):
         result = list(get_indexer_result(self.db, indexer, [h]))
         assert len(result) == 1
