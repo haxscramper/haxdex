@@ -6,5 +6,9 @@ from hstd_py_lib.test_utils import (
     stable_test_dir as stable_test_dir, # noqa
     pytest_exception_interact as pytest_exception_interact, # noqa
 )
+
+from haxdex_core.core_tests import (
+    db as db,  # noqa
+)
 # isort: on
 # fmt: on

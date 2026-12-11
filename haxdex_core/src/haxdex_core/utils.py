@@ -3,7 +3,6 @@ import json
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
@@ -30,18 +29,6 @@ def get_xdg_cache_dir(target: list[str]) -> Path:
     result = cache_dir.joinpath(*target)
     result.mkdir(parents=True, exist_ok=True)
     return result
-
-
-@beartype
-@dataclass
-class FrameInfo:
-    filename: str
-    line_no: int
-    func_name: str
-    args: dict[str, Any]
-    arg_types: dict[str, str]
-    runtime_types: dict[str, str]
-    code_line: str
 
 
 def propagate_logger_level(logger_name: str, level: int):

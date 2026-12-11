@@ -5,7 +5,7 @@ from pathlib import Path
 
 import magic
 from beartype import beartype
-from haxdex_action.action_handler import ActionResult
+from haxdex_core.action.action_handler import ActionResult
 from haxdex_core.db import IndexDatabase
 from haxdex_core.types import FileHash
 from haxdex_core.utils import format_timestamp_relative

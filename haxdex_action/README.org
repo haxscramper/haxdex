@@ -1,0 +1,3 @@
+#+begin_abstract
+Implementation of the addition actions and action-related integrations to the Qt, other consumers. 
+#+end_abstract

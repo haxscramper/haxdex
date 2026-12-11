@@ -133,6 +133,10 @@ class IndexDatabase:
             yield connection
 
     def add_root(self, name: str, root: Path) -> RootRef:
+        """
+        Add a new named root path to the index database, all absolute paths must be
+        added under some root via `as_ref`.
+        """
         root = root.expanduser().absolute()
 
         if not root.is_dir():

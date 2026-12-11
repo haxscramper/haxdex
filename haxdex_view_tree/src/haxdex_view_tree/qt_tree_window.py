@@ -1,9 +1,9 @@
 from beartype import beartype
 from beartype.typing import Optional, Sequence, cast
-from haxdex_action.action_cfg import ActionConfig
-from haxdex_action.action_execute import ActionExecutor
 from haxdex_action.action_list_model import ActionListModel
 from haxdex_action.action_list_view import ActionListView
+from haxdex_core.action.action_cfg import ActionConfig
+from haxdex_core.action.action_execute import ActionExecutor
 from haxdex_core.core_config import IndexServiceConfig
 from haxdex_core.db import IndexDatabase
 from haxdex_core.job_types import BaseIndexer, RunContext
@@ -290,7 +290,7 @@ class FileTreeQueryWindow(QMainWindow):
             source_region.queryEdit.show_query_error(error)
             return
         except Exception as error:
-            logger.exception("query failed")
+            logger.error("query failed")
             QMessageBox.warning(self, "Query error", str(error))
             return
 

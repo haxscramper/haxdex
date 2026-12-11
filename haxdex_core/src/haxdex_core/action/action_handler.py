@@ -7,14 +7,14 @@ from types import get_original_bases
 from typing import get_args, get_origin
 
 from beartype.typing import Any, ClassVar, Mapping, cast
-from haxdex_action.action_db import OperationRow
-from haxdex_view_tree.columns.file_tree_column import FileTreeNode
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.types import FileRef
 from pydantic import BaseModel, model_validator
 from pydantic_core import PydanticCustomError
 
 
 class BaseAction(BaseModel, extra="forbid"):
-    file: FileTreeNode
+    file: FileRef
     message: str | None = None
     kind: ClassVar[str]
 

@@ -3,13 +3,12 @@ Import all known indexers to automatically register them in the type collection.
 """
 # ruff: noqa: F401
 
+from haxdex_core.indexer import file_size, file_stats
 from haxdex_read_media.indexers import (
     comfy_input_indexer,
     exif_metadata,
     ffprobe_indexer,
     file_lsh,
-    file_size,
-    file_stats,
     image_generation,
     image_hash,
     mime_indexer,

@@ -4,6 +4,8 @@ import pytest
 from haxdex_core.core_tests import db as db  # noqa
 from haxdex_core.core_tests import runtime_impl
 from haxdex_core.db import IndexDatabase
+from haxdex_core.indexer.file_size import FileSize, FileSizeIndexer
+from haxdex_core.indexer.file_stats import FileStatsIndexer
 from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.types import IndexerRequest
 from haxdex_read_media.indexers.chunk_indexing.full_text import (
@@ -11,8 +13,6 @@ from haxdex_read_media.indexers.chunk_indexing.full_text import (
     FullTextIndexer,
     FullTextSpan,
 )
-from haxdex_read_media.indexers.file_size import FileSize, FileSizeIndexer
-from haxdex_read_media.indexers.file_stats import FileStatsIndexer
 from haxdex_read_media.indexers.full_document.full_document import (
     DocumentBlockIndexer,
 )

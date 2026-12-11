@@ -3,15 +3,15 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Any
-from haxdex_action.action_handler import (
-    ActionHandler,
-    BaseAction,
-)
-from haxdex_action.action_move_file import MoveAction
-from haxdex_action.action_trash_file import TrashAction
 from haxdex_action.action_video_convert import (
     VideoConvertAction,
 )
+from haxdex_core.action.action_handler import (
+    ActionHandler,
+    BaseAction,
+)
+from haxdex_core.action.action_move_file import MoveAction
+from haxdex_core.action.action_trash_file import TrashAction
 from haxdex_view_tree.columns.file_tree_column import FileTreeNode
 from haxdex_view_tree.columns.video_convert_column import (
     VideoConvertData,

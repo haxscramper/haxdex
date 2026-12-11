@@ -1,6 +1,6 @@
 import json
 
-from haxdex_action.action_handler import ActionResult
+from haxdex_core.action.action_handler import ActionResult
 from haxdex_core.db import IndexDatabase
 from haxdex_core.types import FileHash
 from haxdex_view_results.builder import WidgetBuilder

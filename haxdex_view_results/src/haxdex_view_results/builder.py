@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from haxdex_action.action_handler import ActionResult
+from haxdex_core.action.action_handler import ActionResult
 from haxdex_core.db import IndexDatabase
 from haxdex_core.job_types import BaseIndexer
 from haxdex_core.types import FileHash

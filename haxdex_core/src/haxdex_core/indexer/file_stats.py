@@ -1,13 +1,5 @@
 from datetime import datetime
 
-from haxdex_core.database import IndexerStore
-from haxdex_core.job_types import (
-    BaseIndexer,
-    BaseIndexerConfig,
-    BaseResource,
-    RunContext,
-)
-from haxdex_core.types import IndexerRequest
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -19,6 +11,15 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from haxdex_core.database import IndexerStore
+from haxdex_core.job_types import (
+    BaseIndexer,
+    BaseIndexerConfig,
+    BaseResource,
+    RunContext,
+)
+from haxdex_core.types import IndexerRequest
 
 FILE_STATS_SCHEMA = MetaData()
 

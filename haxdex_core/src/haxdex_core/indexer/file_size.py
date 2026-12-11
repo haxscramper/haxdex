@@ -1,3 +1,6 @@
+from sqlalchemy import BigInteger, MetaData, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
 from haxdex_core.database import IndexerStore
 from haxdex_core.job_types import (
     BaseIndexer,
@@ -6,8 +9,6 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from sqlalchemy import BigInteger, MetaData, String
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 FILE_SIZE_SCHEMA = MetaData()
 

@@ -5,8 +5,8 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import ClassVar
-from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import (
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.action.action_handler import (
     ActionHandler,
     ActionHandlerConfig,
     BaseAction,
@@ -68,7 +68,7 @@ class TrashActionHandler(ActionHandler[TrashAction]):
         parent = base.parent
 
         if not parent.exists():
-            raise FileNotFoundError(f"No trash entry found for {action.file.path}")
+            raise FileNotFoundError(f"No trash entry found for {action.file}")
 
         prefix = f"{base.name}."
         best_idx = -1
@@ -90,12 +90,12 @@ class TrashActionHandler(ActionHandler[TrashAction]):
                 best_path = p
 
         if best_path is None:
-            raise FileNotFoundError(f"No trash entry found for {action.file.path}")
+            raise FileNotFoundError(f"No trash entry found for {action.file}")
 
         return best_path
 
     def do_action(self, row: OperationRow, action: TrashAction) -> None:
-        src = Path(action.file.path).absolute()
+        src = Path(action.file).absolute()
         dest = self.get_dest_forward(action).absolute()
 
         logger.debug(f"do trash: executing move('{src}' -> '{dest}')")
@@ -107,7 +107,7 @@ class TrashActionHandler(ActionHandler[TrashAction]):
         shutil.move(str(src), str(dest))
 
     def undo_action(self, row: OperationRow, action: TrashAction) -> None:
-        restore_dest = Path(action.file.path).absolute()
+        restore_dest = Path(action.file).absolute()
         trash_src = self.get_dest_undo(action).absolute()
 
         logger.debug(f"undo trash: executing move('{trash_src}' -> '{restore_dest}')")
@@ -120,12 +120,12 @@ class TrashActionHandler(ActionHandler[TrashAction]):
         shutil.move(str(trash_src), str(restore_dest))
 
     def get_hash(self, action: TrashAction) -> str:
-        src = action.file.path
+        src = action.file
         payload = f"trash|{src}|{self.trash_root}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def verify_consistency_single(self, action: TrashAction) -> None:
-        src = Path(action.file.path).absolute()
+        src = Path(action.file).absolute()
 
         if src == self.trash_root.absolute():
             raise ValueError(f"Trash source cannot be trash root: {src}")

@@ -4,10 +4,10 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Any, Callable
-from haxdex_action.action_handler import BaseAction
 from haxdex_action.action_list_model import (
     ActionListModel,
 )
+from haxdex_core.action.action_handler import BaseAction
 from haxdex_core.types import FileHash
 from hstd_py_lib.pydantic_utils import model_to_json_data
 from hstd_py_qt.file_view.column_sort_filter_proxy import (

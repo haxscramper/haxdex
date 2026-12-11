@@ -7,8 +7,8 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import ClassVar
-from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import (
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.action.action_handler import (
     ActionHandler,
     ActionHandlerConfig,
     BaseAction,

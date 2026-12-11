@@ -10,7 +10,7 @@ import glom
 import pandas as pd
 from beartype import beartype
 from beartype.typing import Any, Iterator, cast
-from haxdex_action.action_execute import ActionExecutor
+from haxdex_core.action.action_execute import ActionExecutor
 from haxdex_core.core_config import IndexServiceConfig
 from haxdex_core.file_iteration import DirConfig
 from haxdex_core.indexer_service import IndexService

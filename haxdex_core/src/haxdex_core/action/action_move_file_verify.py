@@ -2,7 +2,7 @@ from pathlib import Path
 
 from beartype import beartype
 from beartype.typing import Iterable
-from haxdex_action.action_handler import BaseAction
+from haxdex_core.action.action_handler import BaseAction
 
 
 @beartype

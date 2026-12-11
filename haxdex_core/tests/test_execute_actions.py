@@ -3,15 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from haxdex_action.action_db import OperationRow
-from haxdex_action.action_execute import (
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.action.action_execute import (
     ActionExecutionConfig,
     ActionExecutor,
 )
-from haxdex_action.action_handler import BaseAction
-from haxdex_action.action_move_file import MoveAction
-from haxdex_action.action_trash_file import TrashAction
-from haxdex_view_tree.columns.file_tree_column import FileTreeNode
+from haxdex_core.action.action_handler import BaseAction
+from haxdex_core.action.action_move_file import MoveAction
+from haxdex_core.action.action_trash_file import TrashAction
+from haxdex_core.job_runtime import IndexRuntime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,8 +30,12 @@ def action_executor(stable_test_dir: Path) -> ActionExecutor:
 
 
 def test_execute_move_and_trash(
-    action_executor: ActionExecutor, stable_test_dir: Path
+    action_executor: ActionExecutor,
+    stable_test_dir: Path,
+    runtime: IndexRuntime,  # noqa: F811
 ) -> None:
+    root = runtime.db.add_root("root", stable_test_dir)
+
     source_move = stable_test_dir / "a.txt"
     source_trash = stable_test_dir / "b.txt"
     move_dest = stable_test_dir / "moved" / "a.txt"
@@ -42,22 +46,10 @@ def test_execute_move_and_trash(
 
     actions: list[BaseAction] = [
         MoveAction(
-            file=FileTreeNode(
-                path=source_move,
-                is_directory=False,
-                root="root",
-                root_relative="a.txt",
-            ),
+            file=runtime.db.as_ref(root, source_move),
             dest=str(move_dest),
         ),
-        TrashAction(
-            file=FileTreeNode(
-                path=source_trash,
-                is_directory=False,
-                root="root",
-                root_relative="b.txt",
-            )
-        ),
+        TrashAction(file=runtime.db.as_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -86,8 +78,11 @@ def test_execute_move_and_trash(
 
 
 def test_resume_execution(
-    action_executor: ActionExecutor, stable_test_dir: Path
+    action_executor: ActionExecutor,
+    stable_test_dir: Path,
+    runtime: IndexRuntime,  # noqa: F811
 ) -> None:
+    root = runtime.db.add_root("root", stable_test_dir)
     source_move = stable_test_dir / "resume_a.txt"
     source_trash = stable_test_dir / "resume_b.txt"
     move_dest = stable_test_dir / "resume_moved" / "resume_a.txt"
@@ -98,22 +93,10 @@ def test_resume_execution(
 
     actions: list[BaseAction] = [
         MoveAction(
-            file=FileTreeNode(
-                path=source_move,
-                is_directory=False,
-                root="root",
-                root_relative="resume_a.txt",
-            ),
+            file=runtime.db.as_ref(root, source_move),
             dest=str(move_dest),
         ),
-        TrashAction(
-            file=FileTreeNode(
-                path=source_trash,
-                is_directory=False,
-                root="root",
-                root_relative="resume_b.txt",
-            )
-        ),
+        TrashAction(file=runtime.db.as_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -134,7 +117,12 @@ def test_resume_execution(
     assert source_trash.exists() is False
 
 
-def test_revert_done(action_executor: ActionExecutor, stable_test_dir: Path) -> None:
+def test_revert_done(
+    action_executor: ActionExecutor,
+    stable_test_dir: Path,
+    runtime: IndexRuntime,  # noqa: F811
+) -> None:
+    root = runtime.db.add_root("root", stable_test_dir)
     source_move = stable_test_dir / "rev_a.txt"
     source_trash = stable_test_dir / "rev_b.txt"
     move_dest = stable_test_dir / "rev_moved" / "rev_a.txt"
@@ -145,22 +133,10 @@ def test_revert_done(action_executor: ActionExecutor, stable_test_dir: Path) -> 
 
     actions: list[BaseAction] = [
         MoveAction(
-            file=FileTreeNode(
-                path=source_move,
-                is_directory=False,
-                root="root",
-                root_relative="rev_a.txt",
-            ),
+            file=runtime.db.as_ref(root, source_move),
             dest=str(move_dest),
         ),
-        TrashAction(
-            file=FileTreeNode(
-                path=source_trash,
-                is_directory=False,
-                root="root",
-                root_relative="rev_b.txt",
-            )
-        ),
+        TrashAction(file=runtime.db.as_ref(root, source_trash)),
     ]
 
     action_executor.register_actions(actions=actions)
@@ -188,7 +164,9 @@ def test_revert_done(action_executor: ActionExecutor, stable_test_dir: Path) -> 
 def test_register_actions_skips_duplicate_same_type(
     action_executor: ActionExecutor,
     stable_test_dir: Path,
+    runtime: IndexRuntime,  # noqa: F811
 ) -> None:
+    root = runtime.db.add_root("root", stable_test_dir)
     source = stable_test_dir / "dup_a.txt"
     move_dest = stable_test_dir / "dup_moved" / "dup_a.txt"
 
@@ -196,12 +174,7 @@ def test_register_actions_skips_duplicate_same_type(
     move_dest.parent.mkdir(parents=True, exist_ok=True)
 
     action = MoveAction(
-        file=FileTreeNode(
-            path=source,
-            is_directory=False,
-            root="root",
-            root_relative="dup_a.txt",
-        ),
+        file=runtime.db.as_ref(root, source),
         dest=str(move_dest),
     )
 

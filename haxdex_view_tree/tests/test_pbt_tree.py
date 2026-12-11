@@ -15,11 +15,6 @@ import plumbum
 import pytest
 from beartype import beartype
 from beartype.typing import Any, Callable, List
-from haxdex_action.action_db import OperationRow
-from haxdex_action.action_execute import (
-    _DONE_STR,
-    ActionExecutor,
-)
 from haxdex_action.action_list_model import (
     ActionListModel,
     ActionProvider,
@@ -28,6 +23,11 @@ from haxdex_action.action_list_model import (
 )
 from haxdex_action.action_list_view import (
     ActionListView,
+)
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.action.action_execute import (
+    _DONE_STR,
+    ActionExecutor,
 )
 from haxdex_core.core_config import (
     DatabaseConfig,
@@ -38,6 +38,7 @@ from haxdex_core.core_config import (
 )
 from haxdex_core.file_iteration import DirConfig, prepare_root_filters
 from haxdex_core.hash_cache import HashCache
+from haxdex_core.indexer.file_stats import FileStatsIndexer
 from haxdex_core.indexer_service import IndexService
 from haxdex_core.job_types import BaseIndexer, BaseResource
 from haxdex_read_media.indexers.exif_metadata import (
@@ -46,7 +47,6 @@ from haxdex_read_media.indexers.exif_metadata import (
 from haxdex_read_media.indexers.ffprobe_indexer import (
     FFProbeIndexer,
 )
-from haxdex_read_media.indexers.file_stats import FileStatsIndexer
 from haxdex_read_media.indexers.full_document.full_document import (
     DocumentBlockIndexer,
 )

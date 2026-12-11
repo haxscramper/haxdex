@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 
 from beartype import beartype
 from beartype.typing import Iterable, Optional, Sequence
-from haxdex_action.action_cfg import ActionExecutionConfig
-from haxdex_action.action_db import OperationRow
-from haxdex_action.action_handler import ActionHandler, BaseAction
-from haxdex_action.action_move_file_verify import verify_move_file_actions
+from haxdex_core.action.action_cfg import ActionExecutionConfig
+from haxdex_core.action.action_db import OperationRow
+from haxdex_core.action.action_handler import ActionHandler, BaseAction
+from haxdex_core.action.action_move_file_verify import verify_move_file_actions
 from haxdex_core.utils import dump_with_type
 from hstd_py_lib.pydantic_utils import model_from_json_data, model_to_json_data
 from loguru import logger
@@ -47,7 +47,7 @@ class ActionExecutor:
         }
 
     def init_db(self) -> None:
-        from haxdex_action.action_db import Base
+        from haxdex_core.action.action_db import Base
 
         Base.metadata.create_all(self.engine)
 
@@ -64,7 +64,7 @@ class ActionExecutor:
                 self.handlers[kind].verify_consistency_single(action)
 
             except Exception:
-                logger.exception("self-validation check failed")
+                logger.error("self-validation check failed")
                 had_self_validation_failure = True
 
         if had_self_validation_failure:
@@ -187,7 +187,7 @@ class ActionExecutor:
                         row.status = _DONE_STR
                         row.finished_at = _now()
                     except Exception as e:
-                        logger.exception(e)
+                        logger.error(str(e))
                         logger.error(f"Could not execute action {action}")
 
                     finally:

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from beartype import beartype
-from haxdex_action.action_cfg import ActionConfig, ActionExecutionConfig
+from haxdex_core.action.action_cfg import ActionConfig, ActionExecutionConfig
 from haxdex_core.core_config import (
     DatabaseConfig,
     IndexConfig,
