@@ -4,10 +4,10 @@ import inspect
 from abc import ABC
 from dataclasses import dataclass
 from types import get_original_bases
-from typing import Self, TypeVar, get_args, get_origin
+from typing import Self, TypeVar, get_args
 
 from beartype import beartype
-from beartype.typing import ClassVar
+from beartype.typing import ClassVar, get_origin
 from hstd_py_lib.indent_logging import IndentLogger
 
 
@@ -22,17 +22,6 @@ class TypeParam:
     "Attribute name on the handler class that receives the resolved type"
     base: type
     "Expected base class for the resolved type"
-    label: str
-    "Human-readable parameter name used in error messages"
-
-
-def _find_parameterized_base(cls: type) -> object | None:
-    for base in get_original_bases(cls):
-        origin = get_origin(base)
-        if isinstance(origin, type) and issubclass(origin, GenericHandler):
-            return base
-
-    return None
 
 
 def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
@@ -62,8 +51,6 @@ class GenericHandler[*Ts](ABC, IndentLogger):
 
     type_spec: ClassVar[tuple[TypeParam, ...]] = ()
     "Ordered description of the type parameters declared by the concrete base"
-    type_kind: ClassVar[str] = "handler"
-    "Human-readable handler kind used in error messages"
 
     _registry: ClassVar[list[type[GenericHandler]]] = []
     _handler_root: ClassVar[type[GenericHandler] | None] = None
@@ -78,17 +65,15 @@ class GenericHandler[*Ts](ABC, IndentLogger):
                 "parameters on the intermediate base class"
             )
 
-        parameterized_base = _find_parameterized_base(cls)
-        if parameterized_base is None:
-            expected = ", ".join(param.label for param in spec)
-            raise TypeError(
-                f"{cls.__qualname__}: expected a parameterized base "
-                f"{cls.__name__}[{expected}]"
-            )
+        args: tuple[object, ...] = ()
+        for base in get_original_bases(cls):
+            origin = get_origin(base)
+            if isinstance(origin, type) and issubclass(origin, GenericHandler):
+                args = get_args(base)
+                break
 
-        args = get_args(parameterized_base)
         if len(args) != len(spec):
-            expected = ", ".join(param.label for param in spec)
+            expected = ", ".join(param.field for param in spec)
             raise TypeError(
                 f"{cls.__qualname__}: expected {len(spec)} type parameters "
                 f"({expected}), got {len(args)}"
@@ -102,7 +87,7 @@ class GenericHandler[*Ts](ABC, IndentLogger):
         for param, arg in zip(spec, args):
             if not isinstance(arg, type) or not issubclass(arg, param.base):
                 raise TypeError(
-                    f"{cls.__qualname__}: {param.label} parameter {arg!r} "
+                    f"{cls.__qualname__}: {param.field} parameter {arg!r} "
                     "must be a concrete subclass of "
                     f"{param.base.__module__}.{param.base.__qualname__}"
                 )
@@ -145,4 +130,11 @@ class GenericHandler[*Ts](ABC, IndentLogger):
 
     @classmethod
     def get_type_map(cls) -> dict[str, type[Self]]:
-        return _build_type_map(cls.get_types(), cls.type_kind)
+        root = cls._handler_root
+        if root is None:
+            raise TypeError(
+                f"{cls.__qualname__}: no handler root; call get_type_map on a "
+                "concrete intermediate base"
+            )
+
+        return _build_type_map(cls.get_types(), root.__name__)

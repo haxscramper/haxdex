@@ -64,10 +64,9 @@ class BaseResource[R: BaseModel, C: BaseResourceConfig](GenericHandler[R, C]):
     """
 
     type_spec = (
-        TypeParam(field="result_type", base=BaseModel, label="result"),
-        TypeParam(field="config_type", base=BaseResourceConfig, label="config"),
+        TypeParam(field="result_type", base=BaseModel),
+        TypeParam(field="config_type", base=BaseResourceConfig),
     )
-    type_kind = "resource"
 
     required_resources: tuple[type[BaseResource], ...] = ()
     config_type: type[C]
@@ -115,10 +114,9 @@ class BaseIndexer[
     """
 
     type_spec = (
-        TypeParam(field="table_type", base=DeclarativeBase, label="table"),
-        TypeParam(field="config_type", base=BaseIndexerConfig, label="config"),
+        TypeParam(field="table_type", base=DeclarativeBase),
+        TypeParam(field="config_type", base=BaseIndexerConfig),
     )
-    type_kind = "indexer"
 
     table_type: type[T]
     "Runtime access to the sqlalchemy declarative base for the table, auto-filled"

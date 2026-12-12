@@ -66,10 +66,9 @@ class ActionHandler[A: BaseAction, C: ActionHandlerConfig](GenericHandler[A, C])
     """
 
     type_spec = (
-        TypeParam(field="action_type", base=BaseAction, label="action"),
-        TypeParam(field="config_type", base=ActionHandlerConfig, label="config"),
+        TypeParam(field="action_type", base=BaseAction),
+        TypeParam(field="config_type", base=ActionHandlerConfig),
     )
-    type_kind = "action handler"
 
     action_type: type[A]
     "Runtime access to the target action type, auto-filled"
