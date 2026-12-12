@@ -2,14 +2,14 @@ from dataclasses import dataclass
 
 from beartype import beartype
 from beartype.typing import Any, Sequence
-from hstd_py_qt.file_view.column_model import (
+from hstd_py_qt.misc.model_dataframe import qt_model_to_dataframe
+from hstd_py_qt.model.column_model import (
     AbstractColumnItemModel,
     ColumnSpec,
 )
-from hstd_py_qt.file_view.column_sort_filter_proxy import (
+from hstd_py_qt.model.column_sort_filter_proxy import (
     ColumnSortFilterProxyModel,
 )
-from hstd_py_qt.misc.model_dataframe import qt_model_to_dataframe
 from PyQt6.QtCore import QAbstractItemModel, QModelIndex, Qt
 
 from haxdex.gui.common.qt_model_roles import CustomModelRole

@@ -83,6 +83,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
         roles: Optional[List[int]] = None,
     ) -> None:
         source = self.sourceModel()
+        assert source
         parent = top_left.parent()
         for row in range(top_left.row(), bottom_right.row() + 1):
             for column in range(top_left.column(), bottom_right.column() + 1):

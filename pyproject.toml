@@ -100,3 +100,8 @@ ignore = [
     "PIE808", # "unnecessary" start argument for `range()`
     "RUF100",
 ]
+
+[tool.ty.rules] 
+# Buggy, does not work, does not make sense 
+lost-keyword-for-regular-parameter = "ignore"
+incompatible-method-override = "ignore"

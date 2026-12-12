@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 from beartype.typing import Iterator, List, Tuple
-from hstd_py_qt.file_view.tree_to_table_model import (
+from hstd_py_qt.model.tree_to_table_model import (
     TreeToTableProxyModel,
 )
-from PyQt6.QtCore import QCoreApplication, QSortFilterProxyModel, Qt
+from PyQt6.QtCore import QAbstractItemModel, QCoreApplication, QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QStandardItem, QStandardItemModel
 
 
@@ -40,7 +40,7 @@ def make_tree_model() -> QStandardItemModel:
     return model
 
 
-def flat_column0(model: object) -> List[str]:
+def flat_column0(model: QAbstractItemModel) -> List[str]:
     return [
         model.data(model.index(row, 0), Qt.ItemDataRole.DisplayRole)
         for row in range(model.rowCount())

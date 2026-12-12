@@ -82,6 +82,7 @@ conan_validate target editable:
     --warning-suppressions "{{SUPPRESSION_FILE}}" \
     --log-dir "{{HAXDEX_ROOT}}/build/logs/{{target}}"
 
+[env("DISPLAY", ":2")]
 py_validate target *args:
     rm -rf {{HAXDEX_ROOT}}/build/logs/{{target}}
     mkdir -p {{HAXDEX_ROOT}}/build/logs/{{target}}

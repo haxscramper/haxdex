@@ -5,15 +5,12 @@ from PyQt6.QtCore import (
     QAbstractItemModel,
     QEvent,
     QModelIndex,
-    QObject,
     QPersistentModelIndex,
-    QRunnable,
     QSize,
     Qt,
-    QThreadPool,
     pyqtSignal,
 )
-from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap, QTextOption
+from PyQt6.QtGui import QColor, QPainter, QPixmap, QTextOption
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -46,7 +43,6 @@ from .constants import (
     LORA_WEIGHT_W,
     RUN_BTN_H,
     RUN_BTN_W,
-    THUMB,
     GenExplorerColumns,
 )
 from .model_registry import ModelRegistry
@@ -61,69 +57,6 @@ def resolve_image_path(path: str) -> str:
         if candidate.exists():
             return str(candidate)
     return path
-
-
-class ImageLoaderSignals(QObject):
-    done = pyqtSignal(str)
-
-
-class ImageLoader(QRunnable):
-    def __init__(
-        self, path: str, cache: dict[str, QImage], signals: ImageLoaderSignals
-    ):
-        super().__init__()
-        self.path = path
-        self.cache = cache
-        self.signals = signals
-
-    def run(self) -> None:
-        real = resolve_image_path(self.path)
-        image = QImage(real)
-        if not image.isNull():
-            image = image.scaled(
-                THUMB,
-                THUMB,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        self.cache[self.path] = image
-        self.signals.done.emit(self.path)
-
-
-class ImageDelegate(QStyledItemDelegate):
-    def __init__(self, view: QTableView):
-        super().__init__(view)
-        self.view = view
-        self.cache: dict[str, QImage] = {}
-        self.pending: set[str] = set()
-        self.pool = QThreadPool.globalInstance()
-        self.signals = ImageLoaderSignals()
-        self.signals.done.connect(self.on_done)
-
-    def on_done(self, path: str) -> None:
-        self.pending.discard(path)
-        self.view.viewport().update()
-
-    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
-        return QSize(THUMB + 8, THUMB + 8)
-
-    def paint(
-        self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex
-    ) -> None:
-        path = index.data(Qt.ItemDataRole.DisplayRole)
-        image = self.cache.get(path)
-        if image is None:
-            if path not in self.pending:
-                self.pending.add(path)
-                self.pool.start(ImageLoader(path, self.cache, self.signals))
-            painter.drawText(option.rect, Qt.AlignmentFlag.AlignCenter, "loading…")
-            return
-        if image.isNull():
-            painter.drawText(option.rect, Qt.AlignmentFlag.AlignCenter, "no image")
-            return
-        x = option.rect.x() + (option.rect.width() - image.width()) // 2
-        y = option.rect.y() + (option.rect.height() - image.height()) // 2
-        painter.drawImage(x, y, image)
 
 
 class ImagePreviewDialog(QDialog):
