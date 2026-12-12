@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-import inspect
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
-from types import get_original_bases
-from typing import Annotated, Any, ClassVar, Iterator, Optional, get_args, get_origin
+from typing import Annotated, Any, Iterator, Optional
 
 from beartype import beartype
 from hstd_py_lib.indent_logging import (
     IndentedConfigInit,
-    IndentLogger,
     read_logging_config,
 )
 from pydantic import BaseModel, BeforeValidator, PlainSerializer, WithJsonSchema
@@ -19,6 +16,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from haxdex_core.database import IndexerStore
 from haxdex_core.db import IndexDatabase
+from haxdex_core.generic_handler import GenericHandler, TypeParam
 from haxdex_core.trace import TraceWriter
 from haxdex_core.types import FileRef, IndexerRequest
 from haxdex_core.utils import ident_to_upper_snake
@@ -53,25 +51,7 @@ class BaseResourceConfig(BaseModel, extra="forbid"):
     pass
 
 
-def _build_type_map(types: tuple[type, ...], kind: str) -> dict[str, type]:
-    result: dict[str, type] = {}
-
-    for item in types:
-        name = item.__name__
-        existing = result.get(name)
-        if existing is not None:
-            raise ValueError(
-                f"Duplicate {kind} name {name!r}: "
-                f"{existing.__module__}.{existing.__qualname__} and "
-                f"{item.__module__}.{item.__qualname__}"
-            )
-
-        result[name] = item
-
-    return result
-
-
-class BaseResource[R: BaseModel, C: BaseResourceConfig](ABC, IndentLogger):
+class BaseResource[R: BaseModel, C: BaseResourceConfig](GenericHandler[R, C]):
     """
     Base class for all the resource providers that are necessary for the indexer to run.
     The resource provider receives a request and returns a pydantic model with the target
@@ -83,65 +63,23 @@ class BaseResource[R: BaseModel, C: BaseResourceConfig](ABC, IndentLogger):
     - Resource provider might depend on other resource providers
     """
 
+    type_spec = (
+        TypeParam(field="result_type", base=BaseModel, label="result"),
+        TypeParam(field="config_type", base=BaseResourceConfig, label="config"),
+    )
+    type_kind = "resource"
+
     required_resources: tuple[type[BaseResource], ...] = ()
     config_type: type[C]
     result_type: type[R]
-
-    _registry: ClassVar[list[type[BaseResource]]] = []
-
-    def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
-
-        for base in get_original_bases(cls):
-            if get_origin(base) is BaseResource:
-                result_type, config_type = get_args(base)
-
-                for name, parameter, expected_base in (
-                    ("config", config_type, BaseResourceConfig),
-                    ("result", result_type, BaseModel),
-                ):
-                    if not isinstance(parameter, type) or not issubclass(
-                        parameter, expected_base
-                    ):
-                        raise TypeError(
-                            f"{cls.__qualname__}: {name} parameter {parameter!r} "
-                            f"must be a concrete subclass of {expected_base.__qualname__}"
-                        )
-
-                cls.config_type = config_type
-                cls.result_type = result_type
-                break
-        else:
-            raise TypeError(
-                f"{cls.__qualname__}: expected a parameterized base "
-                "BaseResource[ConcreteConfig, ConcreteResult]"
-            )
-
-        BaseResource._registry.append(cls)
 
     def __init__(self, config: C, log_config: IndentedConfigInit = None) -> None:
         super().__init__(log_config=log_config)
         self.config = config
 
     @classmethod
-    def get_name(cls) -> str:
-        return cls.__name__
-
-    @classmethod
     def get_config_type(cls) -> type[C]:
         return cls.config_type
-
-    @classmethod
-    def get_types(cls) -> tuple[type[BaseResource], ...]:
-        return tuple(
-            resource_type
-            for resource_type in BaseResource._registry
-            if not inspect.isabstract(resource_type)
-        )
-
-    @classmethod
-    def get_type_map(cls) -> dict[str, type[BaseResource]]:
-        return _build_type_map(cls.get_types(), "resource")
 
     @abstractmethod
     def handle(
@@ -161,7 +99,7 @@ class BaseIndexerConfig(BaseModel, extra="forbid"):
 class BaseIndexer[
     T: DeclarativeBase,
     C: BaseIndexerConfig,
-](ABC, IndentLogger):
+](GenericHandler[T, C]):
     """
     Indexer is a base interface for inserting the indexing results into the database file.
     The indexer declares the table type and the configuration type, so the runtime would
@@ -176,6 +114,12 @@ class BaseIndexer[
     one. The job runtime handles the parllel execution.
     """
 
+    type_spec = (
+        TypeParam(field="table_type", base=DeclarativeBase, label="table"),
+        TypeParam(field="config_type", base=BaseIndexerConfig, label="config"),
+    )
+    type_kind = "indexer"
+
     table_type: type[T]
     "Runtime access to the sqlalchemy declarative base for the table, auto-filled"
     config_type: type[C]
@@ -184,43 +128,6 @@ class BaseIndexer[
     required_assets: tuple[type[BaseIndexer], ...] = ()
     required_resources: tuple[type[BaseResource], ...] = ()
     max_parallel: int = 1
-
-    _registry: ClassVar[list[type[BaseIndexer]]] = []
-
-    def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
-
-        for base in get_original_bases(cls):
-            if get_origin(base) is BaseIndexer:
-                table_type, config_type = get_args(base)
-
-                if not isinstance(table_type, type) or not issubclass(
-                    table_type, DeclarativeBase
-                ):
-                    raise TypeError(
-                        f"{cls.__qualname__}: table parameter {table_type!r} "
-                        "must be a concrete subclass of "
-                        "sqlalchemy.orm.DeclarativeBase"
-                    )
-
-                if not isinstance(config_type, type) or not issubclass(
-                    config_type, BaseIndexerConfig
-                ):
-                    raise TypeError(
-                        f"{cls.__qualname__}: config parameter {config_type!r} "
-                        "must be a concrete subclass of BaseIndexerConfig"
-                    )
-
-                cls.table_type = table_type
-                cls.config_type = config_type
-                break
-        else:
-            raise TypeError(
-                f"{cls.__qualname__}: expected a parameterized base "
-                "BaseIndexer[ConcreteTable, ConcreteConfig]"
-            )
-
-        BaseIndexer._registry.append(cls)
 
     def __init__(
         self,
@@ -255,23 +162,6 @@ class BaseIndexer[
 
         self.database = database
         self.config = config
-
-    @classmethod
-    def get_name(cls) -> str:
-        return cls.__name__
-
-    @classmethod
-    def get_types(cls) -> tuple[type[BaseIndexer], ...]:
-        "Get full list of indexers derived from the base indexer; auto-tracked"
-        return tuple(
-            indexer_type
-            for indexer_type in BaseIndexer._registry
-            if not inspect.isabstract(indexer_type)
-        )
-
-    @classmethod
-    def get_type_map(cls) -> dict[str, type[BaseIndexer]]:
-        return _build_type_map(cls.get_types(), "indexer")
 
     @classmethod
     def get_table_type(cls) -> type[T]:
