@@ -180,7 +180,7 @@ class ComposedProvider(RowProvider):
     def can_edit(self, path: FieldPath) -> bool:
         return path == ("tags",) or (len(path) == 2 and path[0] == "annotation")
 
-    def persist(
+    def write_data(
         self,
         position: int,
         current: BaseModel,

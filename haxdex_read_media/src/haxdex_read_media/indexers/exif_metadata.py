@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import magic
+from beartype.typing import Optional
 from haxdex_core.database import IndexerStore
 from haxdex_core.job_types import (
     BaseIndexer,
@@ -434,11 +435,11 @@ class TArtV1SDXLSettings(BaseModel):
 class TArtV1MainData(BaseModel):
     models: list[TArtV1ModelInfo] = Field(default_factory=list)
     prompt: str
-    negativePrompt: str
     width: int
     height: int
     imageCount: int
     samplerName: str = "euler"
+    negativePrompt: Optional[str] = None
     steps: int
     cfgScale: float
     seed: str | None = None

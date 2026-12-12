@@ -172,7 +172,7 @@ def test_persistence_error_does_not_publish(
     def fail(*arguments: object) -> BaseModel:
         raise OSError("Cannot write row 0 to test storage")
 
-    monkeypatch.setattr(provider, "persist", fail)
+    monkeypatch.setattr(provider, "write_data", fail)
 
     with pytest.raises(OSError, match="row 0"):
         model.setData(model.index(0, 0), "replacement")

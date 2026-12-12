@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module external.system.id="pyproject.toml" type="PYTHON_MODULE" version="4">
+  <component name="NewModuleRootManager">
+    <content url="file://$MODULE_DIR$">
+      <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
+      <excludeFolder url="file://$MODULE_DIR$/.venv" />
+    </content>
+    <orderEntry type="jdk" jdkName="Python 3.12 (haxdex)" jdkType="Python SDK" />
+    <orderEntry type="sourceFolder" forTests="false" />
+    <orderEntry type="module" module-name="haxdex_view_results" exported="" />
+    <orderEntry type="module" module-name="haxdex_view_generation" exported="" />
+    <orderEntry type="module" module-name="haxdex_view_tree" exported="" />
+    <orderEntry type="module" module-name="haxdex_read_Logs" exported="" />
+    <orderEntry type="module" module-name="haxdex_action" exported="" />
+    <orderEntry type="module" module-name="haxdex_read_media" exported="" />
+    <orderEntry type="module" module-name="haxdex_cli" exported="" />
+    <orderEntry type="module" module-name="haxdex_core" exported="" />
+    <orderEntry type="module" module-name="hstd_py_qt" exported="" />
+    <orderEntry type="module" module-name="haxdex_read_code_tsitter" exported="" />
+  </component>
+  <component name="PyDocumentationSettings">
+    <option name="format" value="PLAIN" />
+  </component>
+</module>

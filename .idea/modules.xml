@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/compile-stats.iml" filepath="$PROJECT_DIR$/.idea/compile-stats.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex.iml" filepath="$PROJECT_DIR$/.idea/haxdex.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_action.iml" filepath="$PROJECT_DIR$/.idea/haxdex_action.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_action_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_action_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_cli.iml" filepath="$PROJECT_DIR$/.idea/haxdex_cli.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_cli_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_cli_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_core.iml" filepath="$PROJECT_DIR$/.idea/haxdex_core.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_core_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_core_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_cpp_code_forensics_pytest_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_cpp_code_forensics_pytest_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_Logs.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_Logs.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_code_cpp_includes_pytest_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_code_cpp_includes_pytest_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_code_tsitter.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_code_tsitter.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_code_tsitter_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_code_tsitter_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_logs_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_logs_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_media.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_media.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_read_media_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_read_media_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_generation.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_generation.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_generation_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_generation_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_results.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_results.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_results_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_results_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_tree.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_tree.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/haxdex_view_tree_test_package.iml" filepath="$PROJECT_DIR$/.idea/haxdex_view_tree_test_package.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/hstd_py_qt.iml" filepath="$PROJECT_DIR$/.idea/hstd_py_qt.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/hstd_py_qt_test_package.iml" filepath="$PROJECT_DIR$/.idea/hstd_py_qt_test_package.iml" />
+    </modules>
+  </component>
+</project>

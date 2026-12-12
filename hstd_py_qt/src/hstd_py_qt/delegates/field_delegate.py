@@ -1,19 +1,14 @@
-from enum import Enum
 from types import UnionType
 from typing import Annotated
 
 from beartype import beartype
-from beartype.typing import get_args, get_origin
+from beartype.typing import Union, get_args, get_origin
 from pydantic.fields import FieldInfo
 from PyQt6.QtCore import QAbstractItemModel, QEvent, QModelIndex, QObject, Qt
 from PyQt6.QtWidgets import (
     QAbstractItemDelegate,
     QCheckBox,
-    QComboBox,
-    QDoubleSpinBox,
     QHBoxLayout,
-    QLineEdit,
-    QSpinBox,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QWidget,
@@ -22,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 @beartype
 def resolve_field_type(annotation: object) -> tuple[type, bool]:
+    """Resolve a scalar annotation into its concrete type and nullable status."""
     nullable = False
 
     while True:
@@ -29,7 +25,8 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
 
         if origin is Annotated:
             annotation = get_args(annotation)[0]
-        elif origin is UnionType or str(origin) == "typing.Union":
+
+        elif origin in (UnionType, Union):
             arguments = get_args(annotation)
             members = [member for member in arguments if member is not type(None)]
 
@@ -41,6 +38,7 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
 
             nullable = True
             annotation = members[0]
+
         else:
             break
 
@@ -55,6 +53,8 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
 
 @beartype
 class _FieldEditor(QWidget):
+    """Wrap a scalar control with an optional switch for representing None."""
+
     def __init__(
         self,
         control: QWidget,
@@ -80,6 +80,8 @@ class _FieldEditor(QWidget):
 
 @beartype
 class FieldDelegate(QStyledItemDelegate):
+    """Manage scalar editor creation, nullable values, and Qt commit/cancel events."""
+
     def __init__(
         self,
         field: FieldInfo,
@@ -91,75 +93,63 @@ class FieldDelegate(QStyledItemDelegate):
         self.label = label
         self.value_type, self.nullable = resolve_field_type(field.annotation)
 
+    def createControl(self, parent: QWidget) -> QWidget:
+        """Create the type-specific input widget, without the nullable wrapper."""
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement createControl() "
+            f"for field '{self.label}'"
+        )
+
+    def setControlValue(self, control: QWidget, value: object) -> None:
+        """Populate the input widget from a non-None EditRole value."""
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement setControlValue() "
+            f"for field '{self.label}'"
+        )
+
+    def controlValue(self, control: QWidget) -> object:
+        """Read the typed value that the input widget will submit to the model."""
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement controlValue() "
+            f"for field '{self.label}'"
+        )
+
     def createEditor(
         self,
         parent: QWidget,
         option: QStyleOptionViewItem,
         index: QModelIndex,
     ) -> QWidget:
-        value_type = self.value_type
-
-        if issubclass(value_type, Enum):
-            control = QComboBox(parent)
-            for member in value_type:
-                control.addItem(str(member.value), member)
-
-        elif value_type is str:
-            control = QLineEdit(parent)
-
-        elif value_type is int:
-            control = QSpinBox(parent)
-            minimum = -(2**31)
-            maximum = 2**31 - 1
-
-            for metadata in self.field.metadata:
-                if getattr(metadata, "ge", None) is not None:
-                    minimum = max(minimum, int(metadata.ge))
-                if getattr(metadata, "gt", None) is not None:
-                    minimum = max(minimum, int(metadata.gt) + 1)
-                if getattr(metadata, "le", None) is not None:
-                    maximum = min(maximum, int(metadata.le))
-                if getattr(metadata, "lt", None) is not None:
-                    maximum = min(maximum, int(metadata.lt) - 1)
-
-            if maximum < minimum:
-                raise ValueError(
-                    f"Integer field '{self.label}' has no values representable "
-                    f"by QSpinBox: minimum={minimum}, maximum={maximum}"
-                )
-
-            control.setRange(minimum, maximum)
-
-        elif value_type is float:
-            control = QDoubleSpinBox(parent)
-            control.setDecimals(12)
-            minimum = -1e100
-            maximum = 1e100
-
-            for metadata in self.field.metadata:
-                if getattr(metadata, "ge", None) is not None:
-                    minimum = max(minimum, float(metadata.ge))
-                if getattr(metadata, "le", None) is not None:
-                    maximum = min(maximum, float(metadata.le))
-
-            control.setRange(minimum, maximum)
-
-        else:
-            raise TypeError(
-                f"Field '{self.label}' has unsupported editor type "
-                f"{value_type!r}; provide a column override"
-            )
-
+        """Wrap the concrete input widget and install commit/cancel handling."""
+        control = self.createControl(parent)
         editor = _FieldEditor(control, self.nullable, parent)
-        control.installEventFilter(self)
-        control.setProperty("field_editor", editor)
 
-        if isinstance(control, QComboBox):
-            control.activated.connect(lambda position: self._commit(editor))
+        self._watch_control(control, editor)
+        self._watch_control(editor, editor)
+
+        if editor.present is not None:
+            self._watch_control(editor.present, editor)
 
         return editor
 
-    def _commit(self, editor: _FieldEditor) -> None:
+    def _watch_control(
+        self,
+        control: QWidget,
+        editor: _FieldEditor,
+    ) -> None:
+        control.setProperty("field_editor", editor)
+        control.installEventFilter(self)
+
+    def commitControl(self, control: QWidget) -> None:
+        """Commit and close the enclosing editor associated with this control."""
+        editor = control.property("field_editor")
+
+        if not isinstance(editor, _FieldEditor):
+            raise TypeError(
+                f"Cannot commit field '{self.label}': control "
+                f"{type(control).__name__} has no associated field editor"
+            )
+
         self.commitData.emit(editor)
         self.closeEditor.emit(
             editor,
@@ -167,6 +157,7 @@ class FieldDelegate(QStyledItemDelegate):
         )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Commit on Enter and discard the pending edit on Escape."""
         editor = watched.property("field_editor")
 
         if isinstance(editor, _FieldEditor):
@@ -174,8 +165,9 @@ class FieldDelegate(QStyledItemDelegate):
                 key = event.key()
 
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                    self._commit(editor)
+                    self.commitControl(editor)
                     return True
+
                 elif key == Qt.Key.Key_Escape:
                     self.closeEditor.emit(
                         editor,
@@ -183,11 +175,16 @@ class FieldDelegate(QStyledItemDelegate):
                     )
                     return True
 
-            return False
+            if watched is editor:
+                return super().eventFilter(watched, event)
+            else:
+                return False
+
         else:
             return super().eventFilter(watched, event)
 
     def setEditorData(self, editor: QWidget, index: QModelIndex) -> None:
+        """Load EditRole data without converting None into a scalar default."""
         if not isinstance(editor, _FieldEditor):
             raise TypeError(
                 f"Field '{self.label}' expected _FieldEditor, "
@@ -195,45 +192,13 @@ class FieldDelegate(QStyledItemDelegate):
             )
 
         value = index.data(Qt.ItemDataRole.EditRole)
-        control = editor.control
 
         if editor.present is not None:
             editor.present.setChecked(value is not None)
-            control.setEnabled(value is not None)
+            editor.control.setEnabled(value is not None)
 
-        if value is None:
-            return
-
-        match control:
-            case QComboBox():
-                position = control.findData(value)
-                if position < 0:
-                    raise ValueError(
-                        f"Field '{self.label}' contains enum value {value!r}, "
-                        "which is absent from its editor choices"
-                    )
-                control.setCurrentIndex(position)
-
-            case QLineEdit():
-                control.setText(value)
-
-            case QSpinBox():
-                if value < control.minimum() or control.maximum() < value:
-                    raise ValueError(
-                        f"Field '{self.label}' contains {value}, outside its "
-                        f"QSpinBox range [{control.minimum()}, "
-                        f"{control.maximum()}]; provide a wider-range editor"
-                    )
-                control.setValue(value)
-
-            case QDoubleSpinBox():
-                if value < control.minimum() or control.maximum() < value:
-                    raise ValueError(
-                        f"Field '{self.label}' contains {value}, outside its "
-                        f"QDoubleSpinBox range [{control.minimum()}, "
-                        f"{control.maximum()}]"
-                    )
-                control.setValue(value)
+        if value is not None:
+            self.setControlValue(editor.control, value)
 
     def setModelData(
         self,
@@ -241,6 +206,7 @@ class FieldDelegate(QStyledItemDelegate):
         model: QAbstractItemModel,
         index: QModelIndex,
     ) -> None:
+        """Submit either None or the concrete control's typed value through setData."""
         if not isinstance(editor, _FieldEditor):
             raise TypeError(
                 f"Field '{self.label}' expected _FieldEditor, "
@@ -250,20 +216,7 @@ class FieldDelegate(QStyledItemDelegate):
         if editor.present is not None and not editor.present.isChecked():
             value = None
         else:
-            match editor.control:
-                case QComboBox() as control:
-                    value = control.currentData()
-                case QLineEdit() as control:
-                    value = control.text()
-                case QSpinBox() as control:
-                    value = control.value()
-                case QDoubleSpinBox() as control:
-                    value = control.value()
-                case control:
-                    raise TypeError(
-                        f"Field '{self.label}' has unsupported editor "
-                        f"{type(control).__name__}"
-                    )
+            value = self.controlValue(editor.control)
 
         model.setData(index, value, Qt.ItemDataRole.EditRole)
 
@@ -273,4 +226,5 @@ class FieldDelegate(QStyledItemDelegate):
         option: QStyleOptionViewItem,
         index: QModelIndex,
     ) -> None:
+        """Fit the editor wrapper to the cell rectangle."""
         editor.setGeometry(option.rect)

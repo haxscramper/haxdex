@@ -1,6 +1,8 @@
 {
     "folders": [ {"path": "."} ],
     "settings": {
-        "python.defaultInterpreterPath": "/home/haxscramper/defaultdirs/workspace/repos/haxdex/.venv"
+        "python.defaultInterpreterPath": "/home/haxscramper/defaultdirs/workspace/repos/haxdex/.venv/bin/python",
+        "python.analysis.indexing": true,
+        "python.analysis.userFileIndexingLimit": -1
     }
 }

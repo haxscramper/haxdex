@@ -92,6 +92,13 @@ def _validate_plugin_config_map(
 
 
 class IndexPathConfig(BaseModel, extra="forbid"):
+    """
+    Configuration for the individual indexing root. Index config can define multiple
+    roots and each root can have sub-directories under it. More fine-grained filtering
+    can be done on the level of the `BaseIndexerConfig.ignore_spec`, but it would only
+    allow removing unwanted files, not adding the files to the overall index.
+    """
+
     name: str
     root_path: ExistingDir
     paths: list[DirConfig]
@@ -103,8 +110,12 @@ class IndexConfig(BaseModel):
     paths: Sequence[IndexPathConfig] = Field(default_factory=list)
     reset: bool = False
     limit_total: int | None = None
+    "Total cap on how many files the indexing run should complete"
     limit_per_path: int | None = None
+    "Cap on the number of files indexed per one item of IndexPathConfig.paths"
     max_plan_run_size: int = 256
+    "Maximum file count per one plan iteration, this controls the size of the batching"
+    # TODO: Move to the whisper transcribe configuration when available.
     media_transcribe_whisper_server: ExistingPath | None = None
 
 

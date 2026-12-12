@@ -34,7 +34,7 @@ def main() -> None:
     cfg_path = Path(args.config).expanduser().resolve().absolute()
 
     if args.command == "schema":
-        schema_path = cfg_path.with_stem(cfg_path.stem + "_schema").with_suffix(".json")
+        schema_path = cfg_path.with_stem("haxdex_index_schema").with_suffix(".json")
         schema_path.write_text(
             json.dumps(IndexServiceConfig.model_json_schema(), indent=2)
         )

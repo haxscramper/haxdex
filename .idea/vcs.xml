@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/haxdex_cpp_build_stats/cppdecl" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/haxdex_read_media/src/haxdex_read_media/resources/wdv3_jax" vcs="Git" />
+  </component>
+</project>
