@@ -2,10 +2,8 @@ from enum import Enum
 from typing import Annotated
 
 from beartype import beartype
-from hstd_py_qt.model.row_adapter import (
-    ProviderTableModel,
-    PydanticListProvider,
-)
+from hstd_py_qt.model.row_adapter_pydantic import PydanticListProvider
+from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel, Field
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (

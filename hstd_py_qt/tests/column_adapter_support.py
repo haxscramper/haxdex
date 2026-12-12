@@ -7,14 +7,14 @@ from hstd_py_qt.delegates.tags_delegate import (
     SelectableTag,
     TagsCollection,
 )
+from hstd_py_qt.model.columns.column_image import ImageColumn
+from hstd_py_qt.model.columns.column_tags import TagsColumn
 from hstd_py_qt.model.row_adapter import (
     ColumnSplicingConfig,
     FieldPath,
-    ImageColumn,
-    ProviderTableModel,
     RowProvider,
-    TagsColumn,
 )
+from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 

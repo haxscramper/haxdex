@@ -15,6 +15,8 @@ from PyQt6.QtWidgets import (
     QAbstractItemView,
 )
 
+from haxdex.gui.common.qt_model_roles import CustomModelRole
+
 
 @beartype
 @dataclass(frozen=True)

@@ -5,13 +5,13 @@ from pathlib import Path
 import duckdb
 import pytest
 from beartype import beartype
-from hstd_py_qt.model.row_adapter import (
+from hstd_py_qt.model.row_adapter_sql import (
     DuckDbRowProvider,
-    ProviderTableModel,
     SqliteRowProvider,
     SqlKey,
     SqlWrite,
 )
+from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QSignalSpy

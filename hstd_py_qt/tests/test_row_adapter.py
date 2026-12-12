@@ -8,10 +8,12 @@ from column_adapter_support import column_number
 from hstd_py_qt.misc.model_dataframe import qt_model_to_dataframe
 from hstd_py_qt.model.row_adapter import (
     ColumnSplicingConfig,
+)
+from hstd_py_qt.model.row_adapter_pydantic import (
     ObjectListProvider,
-    ProviderTableModel,
     PydanticListProvider,
 )
+from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel, Field, model_validator
 from PyQt6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PyQt6.QtTest import QAbstractItemModelTester, QSignalSpy
