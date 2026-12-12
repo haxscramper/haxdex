@@ -9,6 +9,7 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
+from hstd_py_lib.indent_logging import IndentedConfigInit
 from magic import Magic, libmagic
 from sqlalchemy import ARRAY, MetaData, String, select
 from sqlalchemy.orm import (
@@ -62,14 +63,15 @@ class FileMimeIndexer(BaseIndexer[FileMime, BaseIndexerConfig]):
         self,
         config: BaseIndexerConfig,
         database: IndexerStore,
+        log_config: IndentedConfigInit,
     ) -> None:
-        super().__init__(config=config, database=database)
+        super().__init__(config=config, database=database, log_config=log_config)
 
         self._magic_mime = Magic(mime=True)
         self._magic_encoding = Magic(mime_encoding=True)
         self._magic_description = Magic()
         self._magic_all = Magic(keep_going=True)
-        self._magic_extensions = Magic(extension=True)
+        self._magic_extensions = Magic(extension=True)  # type: ignore
 
         for instance in (
             self._magic_mime,

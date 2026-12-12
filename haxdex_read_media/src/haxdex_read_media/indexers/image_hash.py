@@ -9,7 +9,6 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from loguru import logger
 from PIL import Image
 from sqlalchemy import String, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -48,7 +47,7 @@ class ImageHashIndexer(BaseIndexer[ImageHash, BaseIndexerConfig]):
             return
 
         path = ctx.get_path(request.file_ref)
-        logger.debug("Image hash for '{}'", path)
+        self.debug(f"Image hash for '{path}'")
 
         with Image.open(path) as image:
             image.load()

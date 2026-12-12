@@ -72,7 +72,7 @@ class BaseResource[R: BaseModel, C: BaseResourceConfig](GenericHandler[R, C]):
     config_type: type[C]
     result_type: type[R]
 
-    def __init__(self, config: C, log_config: IndentedConfigInit = None) -> None:
+    def __init__(self, config: C, log_config: IndentedConfigInit) -> None:
         super().__init__(log_config=log_config)
         self.config = config
 
@@ -131,7 +131,7 @@ class BaseIndexer[
         self,
         database: IndexerStore,
         config: C,
-        log_config: IndentedConfigInit = None,
+        log_config: IndentedConfigInit,
     ) -> None:
         if not isinstance(config, self.config_type):
             raise TypeError(

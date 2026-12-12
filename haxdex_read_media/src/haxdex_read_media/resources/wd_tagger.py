@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from haxdex_core.job_types import BaseResource, BaseResourceConfig, RunContext
 from haxdex_core.utils import get_xdg_cache_dir
+from hstd_py_lib.indent_logging import IndentedConfigInit
 from huggingface_hub import hf_hub_download
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -114,8 +115,8 @@ class WdTaggerConfig(BaseResourceConfig):
 
 
 class WdTagger(BaseResource[WdTaggerResult, WdTaggerConfig]):
-    def __init__(self, config: WdTaggerConfig):
-        super().__init__(config=config)
+    def __init__(self, config: WdTaggerConfig, log_config: IndentedConfigInit):
+        super().__init__(config=config, log_config=log_config)
 
         repo_id = MODEL_REPO_MAP[self.config.model]
 

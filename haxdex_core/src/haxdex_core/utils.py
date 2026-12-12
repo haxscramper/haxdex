@@ -354,11 +354,15 @@ def split_identifier(value: str) -> list[str]:
 
 
 @beartype
-def ident_to_upper_snake(value: str) -> str:
+def ident_to_upper_snake(value: str | type) -> str:
     """
     PascalCase -> PASCAL_CASE
     """
-    return "_".join(it.upper() for it in split_identifier(value))
+    if isinstance(value, type):
+        return ident_to_upper_snake(value.__name__)
+
+    else:
+        return "_".join(it.upper() for it in split_identifier(value))
 
 
 @beartype

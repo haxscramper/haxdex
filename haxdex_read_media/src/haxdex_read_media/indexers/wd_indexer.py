@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import cast
 
 from haxdex_core.database import IndexerStore
+from haxdex_core.db_utils import duck_id_autoincrement
 from haxdex_core.job_types import (
     BaseIndexer,
     BaseIndexerConfig,
@@ -9,15 +10,15 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from loguru import logger
 from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
     String,
+    insert,
     select,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from haxdex_read_media.resources.wd_tagger import WdTagger
 
@@ -29,12 +30,11 @@ class WdTagsBase(DeclarativeBase):
 class WdTags(WdTagsBase):
     __tablename__ = "wd_tags"
 
-    id: Mapped[int] = mapped_column(
-        Integer,
-        primary_key=True,
-        autoincrement=True,
-    )
-    file_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+    @declared_attr
+    def id(cls) -> Mapped[int]:
+        return duck_id_autoincrement(cls)
 
 
 class WdTagEntry(WdTagsBase):
@@ -68,29 +68,27 @@ class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
         resources: dict[type[BaseResource], BaseResource],
         assets: dict[type[BaseIndexer], IndexerStore],
     ) -> None:
-        file_hash = request.get_hash_str()
+        hash = request.get_hash_str()
 
-        if self.database.has_file(file_hash):
+        if self.database.has_file(hash):
             return
 
         path = ctx.get_path(request.file_ref)
-        logger.debug("Tagging {}", path)
+        self.debug(f"Tagging {path}")
 
         tagger = cast(WdTagger, resources[WdTagger])
         tags = tagger.tag_image(ctx, path)
 
         with self.database.transaction() as connection:
             existing = connection.execute(
-                select(WdTags.id).where(WdTags.file_hash == file_hash)
+                select(WdTags.id).where(WdTags.hash == hash)
             ).first()
 
             if existing is not None:
                 return
 
             wd_tags_id = connection.execute(
-                WdTags.__table__.insert()
-                .values(file_hash=file_hash)
-                .returning(WdTags.id)
+                insert(WdTags).values(hash=hash).returning(WdTags.id)
             ).scalar_one()
 
             rows = [
@@ -105,4 +103,4 @@ class WdTagIndexer(BaseIndexer[WdTags, BaseIndexerConfig]):
             ]
 
             if rows:
-                connection.execute(WdTagEntry.__table__.insert(), rows)
+                connection.execute(insert(WdTagEntry), rows)

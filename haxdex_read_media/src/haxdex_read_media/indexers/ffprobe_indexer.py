@@ -12,7 +12,7 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from loguru import logger
+from hstd_py_lib.indent_logging import IndentedConfigInit
 from plumbum import local
 from sqlalchemy import BigInteger, MetaData, String, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -40,8 +40,6 @@ class FFProbeInfo(FFProbeBase):
 
 @beartype
 def run_ffprobe(path: Path, file_hash: str) -> FFProbeInfo:
-    logger.debug("running probe on {}", path)
-
     result = local["ffprobe"].run(
         [
             "-v",
@@ -120,8 +118,9 @@ class FFProbeIndexer(BaseIndexer[FFProbeInfo, BaseIndexerConfig]):
         self,
         config: BaseIndexerConfig,
         database: IndexerStore,
+        log_config: IndentedConfigInit,
     ) -> None:
-        super().__init__(config=config, database=database)
+        super().__init__(config=config, database=database, log_config=log_config)
         self._magic = magic.Magic(mime=True)
 
     def can_run(self, path: Path) -> bool:
@@ -139,7 +138,9 @@ class FFProbeIndexer(BaseIndexer[FFProbeInfo, BaseIndexerConfig]):
         if self.database.has_file(file_hash):
             return
 
-        probe = run_ffprobe(ctx.get_path(request.file_ref), file_hash)
+        path = ctx.get_path(request.file_ref)
+        self.debug(f"running probe on {path}")
+        probe = run_ffprobe(path, file_hash)
 
         with (
             self.database.transaction() as connection,

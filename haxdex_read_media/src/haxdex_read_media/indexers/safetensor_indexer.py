@@ -12,7 +12,6 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
-from loguru import logger
 from sqlalchemy import ARRAY, BigInteger, ForeignKey, MetaData, String, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -198,4 +197,4 @@ class SafetensorIndexer(BaseIndexer[Safetensor, BaseIndexerConfig]):
                     ],
                 )
 
-        logger.info("{} OK", path)
+        self.info(f"{path!r} OK")

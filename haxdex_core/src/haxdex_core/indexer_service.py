@@ -1,21 +1,16 @@
-import sys
-from datetime import datetime
 from pathlib import Path
 
 from beartype import beartype
+from hstd_py_lib.indent_logging import read_logging_config
 from loguru import logger
 
-from haxdex.services.log_config import keep_last_files
-from haxdex_core.core_config import IndexServiceConfig, LoggingConfig
+from haxdex_core.core_config import IndexServiceConfig
 from haxdex_core.db import IndexDatabase
 from haxdex_core.hash_cache import HashCache
 from haxdex_core.indexing_flow import run_indexing_per_root_plan
 from haxdex_core.job_runtime import IndexRuntime
 from haxdex_core.job_types import BaseIndexer, BaseResource, IndexerId, RunContext
-from haxdex_core.utils import (
-    get_xdg_cache_dir,
-    sort_types,
-)
+from haxdex_core.utils import ident_to_upper_snake, sort_types
 
 
 @beartype
@@ -54,7 +49,14 @@ class IndexService:
                 )
 
             self.resource_instances.append(
-                resource_type(config=cfg.resource_configs[resource_type])
+                resource_type(
+                    config=cfg.resource_configs[resource_type],
+                    log_config=resource_type.get_log_config(
+                        cfg.logging.log_dir, "resource_"
+                    )
+                    if cfg.logging.log_dir
+                    else None,
+                )
             )
 
         for indexer_type in self.cfg.indexer_types:
@@ -78,6 +80,12 @@ class IndexService:
         self.db = IndexDatabase(
             directory=cfg.db.directory,
             hash_cache=HashCache(Path(cfg.hash_cache).expanduser().absolute()),
+            log_config=read_logging_config(
+                ident_to_upper_snake(IndexDatabase),
+                log_file=cfg.logging.log_dir.joinpath("index_db.log")
+                if cfg.logging.log_dir
+                else None,
+            ),
         )
 
         try:
@@ -94,6 +102,11 @@ class IndexService:
                     indexer_type(
                         database=database,
                         config=cfg.indexer_configs[indexer_type],
+                        log_config=indexer_type.get_log_config(
+                            cfg.logging.log_dir, "indexer_"
+                        )
+                        if cfg.logging.log_dir
+                        else None,
                     )
                 )
         except BaseException:
@@ -111,77 +124,6 @@ class IndexService:
 
     from loguru import logger
 
-    def setup_runtime_logging(self, log_cfg: LoggingConfig) -> tuple[Path, Path, Path]:
-        run_text_dir = get_xdg_cache_dir(["logs", "run", "text"])
-        run_json_dir = get_xdg_cache_dir(["logs", "run", "json"])
-        perf_dir = get_xdg_cache_dir(["logs", "perf"])
-
-        run_text_dir.mkdir(parents=True, exist_ok=True)
-        run_json_dir.mkdir(parents=True, exist_ok=True)
-        perf_dir.mkdir(parents=True, exist_ok=True)
-
-        if not log_cfg.setup_handlers:
-            logger.info("not setup runtime loggin")
-            return run_text_dir, run_json_dir, perf_dir
-
-        timestamp = datetime.now().isoformat()
-
-        run_text_file = run_text_dir / f"{timestamp}.log"
-        run_json_file = run_json_dir / f"{timestamp}.jsonl"
-
-        logger.remove()
-
-        text_format = "{time:YYYY-MM-DDTHH:mm:ss.SSSSSS} {level} {name} {file.name}:{line}: {message}"
-
-        logger.add(
-            sys.stderr,
-            level="INFO",
-            enqueue=False,
-            backtrace=True,
-            diagnose=False,
-        )
-
-        logger.add(
-            run_text_file,
-            level="DEBUG",
-            format=text_format,
-            mode="w",
-            enqueue=False,
-            backtrace=True,
-            diagnose=False,
-        )
-
-        logger.add(
-            run_json_file,
-            level="DEBUG",
-            serialize=True,
-            mode="w",
-            enqueue=False,
-            backtrace=True,
-            diagnose=False,
-        )
-
-        if log_cfg.logfile is not None:
-            log_cfg.logfile.parent.mkdir(parents=True, exist_ok=True)
-            logger.add(
-                log_cfg.logfile,
-                level="DEBUG",
-                serialize=(log_cfg.logfile_format == "json"),
-                format=text_format,
-                mode="w",
-                enqueue=False,
-                backtrace=True,
-                diagnose=False,
-            )
-
-        keep_last_files(run_text_dir, "*.log", 20)
-        keep_last_files(run_json_dir, "*.jsonl", 20)
-        keep_last_files(perf_dir, "*.json", 20)
-
-        logger.info("finished logger configuration")
-
-        return run_text_dir, run_json_dir, perf_dir
-
     def run_index(self) -> None:
 
         assert self.cfg.index is not None
@@ -194,6 +136,12 @@ class IndexService:
                 db=self.db,
                 indexer_types=self.indexer_instances,
                 resource_types=self.resource_instances,
+                log_config=read_logging_config(
+                    ident_to_upper_snake(IndexDatabase),
+                    log_file=self.cfg.logging.log_dir.joinpath("runtime.log")
+                    if self.cfg.logging.log_dir
+                    else None,
+                ),
             )
 
         logger.info(

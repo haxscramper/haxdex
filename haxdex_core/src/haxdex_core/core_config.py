@@ -1,9 +1,8 @@
 from pathlib import Path
-from typing import Literal
 
 from beartype import beartype
 from beartype.typing import Any, Mapping, Sequence
-from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputFile
+from hstd_py_lib.pydantic_utils import ExistingDir, ExistingPath, OutputDir, OutputFile
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -116,9 +115,7 @@ class DatabaseConfig(BaseModel, extra="forbid"):
 class LoggingConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    logfile: OutputFile | None = None
-    logfile_format: Literal["text", "json"] = "text"  # type: ignore
-    setup_handlers: bool = True
+    log_dir: OutputDir | None = None
 
 
 class IndexServiceConfig(BaseModel, extra="forbid"):

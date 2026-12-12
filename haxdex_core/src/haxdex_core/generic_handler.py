@@ -3,12 +3,15 @@ from __future__ import annotations
 import inspect
 from abc import ABC
 from dataclasses import dataclass
+from pathlib import Path
 from types import get_original_bases
 from typing import Self, TypeVar, get_args
 
 from beartype import beartype
 from beartype.typing import ClassVar, get_origin
-from hstd_py_lib.indent_logging import IndentLogger
+from hstd_py_lib.indent_logging import IndentLogger, LoggingConfig, read_logging_config
+
+from haxdex_core.utils import ident_to_upper_snake
 
 
 @beartype
@@ -111,6 +114,14 @@ class GenericHandler[*Ts](ABC, IndentLogger):
     def get_key(cls) -> str:
         "Key used to register the handler in the type map"
         return cls.__name__
+
+    @classmethod
+    def get_log_config(cls, log_dir: Path, log_prefix: str = "") -> LoggingConfig:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        return read_logging_config(
+            ident_to_upper_snake(cls.get_name()),
+            log_file=log_dir.joinpath(f"{log_prefix}{cls.get_name()}.log"),
+        )
 
     @classmethod
     def get_types(cls) -> tuple[type[Self], ...]:

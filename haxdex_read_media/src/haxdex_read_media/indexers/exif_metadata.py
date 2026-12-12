@@ -17,6 +17,7 @@ from haxdex_core.job_types import (
     RunContext,
 )
 from haxdex_core.types import IndexerRequest
+from hstd_py_lib.indent_logging import IndentedConfigInit
 from PIL import ExifTags, Image, UnidentifiedImageError
 from PIL.TiffImagePlugin import IFDRational
 from pydantic import BaseModel, Field
@@ -723,8 +724,9 @@ class ExifMetadataIndexer(BaseIndexer[ExifMetadata, BaseIndexerConfig]):
         self,
         config: BaseIndexerConfig,
         database: IndexerStore,
+        log_config: IndentedConfigInit,
     ) -> None:
-        super().__init__(config=config, database=database)
+        super().__init__(config=config, database=database, log_config=log_config)
         self._magic = magic.Magic(mime=True)
 
     def can_run(self, path: Path) -> bool:

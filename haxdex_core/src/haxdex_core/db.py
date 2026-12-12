@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Self
 
 from beartype import beartype
-from loguru import logger
+from hstd_py_lib.indent_logging import IndentedConfigInit, IndentLogger
 from sqlalchemy import Connection, String, and_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -69,8 +69,14 @@ class CatalogStoreType:
 
 
 @beartype
-class IndexDatabase:
-    def __init__(self, directory: Path, hash_cache: HashCache) -> None:
+class IndexDatabase(IndentLogger):
+    def __init__(
+        self,
+        directory: Path,
+        hash_cache: HashCache,
+        log_config: IndentedConfigInit,
+    ) -> None:
+        super().__init__(log_config=log_config)
         self.directory = directory.expanduser().absolute()
         self.directory.mkdir(parents=True, exist_ok=True)
 
@@ -117,7 +123,7 @@ class IndexDatabase:
             indexer_type=indexer_type,
             reset_db=reset_db,
         )
-        logger.info(f"Opening indexer {name} to {database.path}")
+        self.info(f"Opening indexer {name} to {database.path}")
         self._indexer_databases[name] = database
         return database
 

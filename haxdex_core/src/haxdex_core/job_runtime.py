@@ -7,7 +7,7 @@ from graphlib import TopologicalSorter
 from pathlib import Path
 from typing import Optional, Sequence
 
-from loguru import logger
+from hstd_py_lib.indent_logging import IndentedConfigInit, IndentLogger
 from sqlalchemy.orm import DeclarativeBase
 
 from haxdex_core.db import IndexDatabase
@@ -79,7 +79,7 @@ class ExecutionPlan:
         return "\n".join(lines)
 
 
-class IndexRuntime:
+class IndexRuntime(IndentLogger):
     """
     Indexer runtime is the main class managing the execution of the indexers.
     The runtime expects all indexers and DBs to be created already, and only
@@ -90,9 +90,11 @@ class IndexRuntime:
         self,
         ctx: RunContext,
         db: IndexDatabase,
+        log_config: IndentedConfigInit,
         indexer_types: Sequence[BaseIndexer] = (),
         resource_types: Sequence[BaseResource] = (),
     ) -> None:
+        super().__init__(log_config=log_config)
         self.ctx = ctx
         self.db = db
 
@@ -392,13 +394,14 @@ class IndexRuntime:
         self._validate_plan(plan)
 
         for batch_index, batch in enumerate(plan.batches, start=1):
-            logger.debug(
-                "batch {}/{}: indexer={} files={} sub_batches={}",
-                batch_index,
-                len(plan.batches),
-                batch.indexer.get_name(),
-                len(batch.file_refs),
-                len(batch.sub_batches),
+            self.debug(
+                "batch {}/{}: indexer={} files={} sub_batches={}".format(
+                    batch_index,
+                    len(plan.batches),
+                    batch.indexer.get_name(),
+                    len(batch.file_refs),
+                    len(batch.sub_batches),
+                )
             )
 
             with self.ctx.trace_scope(
@@ -437,7 +440,7 @@ class IndexRuntime:
                     indexer=indexer.get_name(),
                     file=str(path),
                 ):
-                    logger.info(f"Running indexer {indexer.get_name()} for {path}")
+                    self.info(f"Running indexer {indexer.get_name()} for {path}")
                     indexer.run(
                         ctx=self.ctx,
                         request=request,

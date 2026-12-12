@@ -13,6 +13,7 @@ from haxdex_read_media.resources.pdf.mypdf_extractor import (
     MyPDFExtractor,
     MyPDFPage,
 )
+from hstd_py_lib.indent_logging import IndentedConfigInit
 from loguru import logger
 from pydantic import BaseModel, Field
 
@@ -51,7 +52,9 @@ class PdfExtractorConfig(BaseResourceConfig, extra="forbid"):
 
 
 class PdfExtractor(BaseResource[PdfExtractorResult, PdfExtractorConfig]):
-    def __init__(self, config: PdfExtractorConfig) -> None:
+    def __init__(
+        self, config: PdfExtractorConfig, log_config: IndentedConfigInit
+    ) -> None:
         self.mypdf_extractor = MyPDFExtractor()
         self.docling_extractor = DoclingExtractor(
             llama_server_url=config.llama_server_url,
@@ -81,6 +84,7 @@ class PdfExtractor(BaseResource[PdfExtractorResult, PdfExtractorConfig]):
         self,
         ctx: RunContext,
         request: PdfExtractorRequest,
+        resources: dict[type[BaseResource], BaseResource],
     ) -> PdfExtractorResult:
         pdf_path = Path(request.path)
 

@@ -1,7 +1,6 @@
 import argparse
 import json
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +14,6 @@ from haxdex_core.utils import (
 from hstd_py_lib.pydantic_utils import model_to_json_data
 from hstd_py_lib.script_logging import get_custom_traceback_handler
 from loguru import logger
-
-from haxdex.services.log_config import keep_last_files
 
 
 def main() -> None:
@@ -53,7 +50,6 @@ def main() -> None:
 
         service = IndexService(cfg)
 
-        _, _, perf_dir = service.setup_runtime_logging(service.cfg.logging)
         logger.debug(json.dumps(model_to_json_data(cfg), indent=2))
         service.ctx.start_trace()
 
@@ -62,13 +58,6 @@ def main() -> None:
 
         finally:
             service.db.hash_cache.close()
-            perf_file = perf_dir / f"{datetime.now().isoformat()}.json"
-            service.ctx.writer.save(str(perf_file))
-            keep_last_files(perf_dir, "*.json", 20)
-
-            if service.cfg.perf_trace_file is not None:
-                logger.info(f"Trace file {service.cfg.perf_trace_file}")
-                service.ctx.writer.save(str(service.cfg.perf_trace_file))
 
         logger.info("Completed indexing")
 

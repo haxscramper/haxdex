@@ -153,7 +153,6 @@ def _load_document(
                     {
                         **fragment.structured_element,
                         "hash": str(fragment.id),
-                        "file_hash": file_hash,
                     }
                 )
             )

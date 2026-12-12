@@ -24,7 +24,7 @@ test_gui:
 index: schema
     uv run python -X faulthandler haxdex_cli/src/haxdex_cli/cli.py index "{{ CONFIG_FILE }}"
 
-profile_index:
+profile_index: schema
     uv run py-spy record --rate 40 --format chrometrace -o /tmp/haxdex-perf-index.json -- \
       python haxdex_cli/src/haxdex_cli/cli.py index "{{ CONFIG_FILE }}"
 
