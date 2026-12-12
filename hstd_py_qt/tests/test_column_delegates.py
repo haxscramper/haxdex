@@ -33,8 +33,8 @@ class EditorRow(BaseModel):
 @beartype
 def make_view(
     qtbot: QtBot,
-) -> tuple[QTableView, ProviderTableModel, list[BaseModel]]:
-    rows: list[BaseModel] = [EditorRow()]
+) -> tuple[QTableView, ProviderTableModel, list[EditorRow]]:
+    rows: list[EditorRow] = [EditorRow()]
     model = ProviderTableModel(PydanticListProvider(rows))
     view = QTableView()
     qtbot.addWidget(view)

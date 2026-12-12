@@ -27,16 +27,16 @@ jax.config.update("jax_persistent_cache_min_compile_time_secs", 0)
 
 class WdTag(BaseModel, extra="forbid"):
     name: str
-    probability: float
+    probability: Optional[float] = None
     category: Optional[str] = None
-
-
-class WdTaggerRequest(BaseModel, extra="forbid"):
-    path: str
 
 
 class WdTaggerResult(BaseModel, extra="forbid"):
     tags: list[WdTag]
+
+
+class WdTaggerRequest(BaseModel, extra="forbid"):
+    path: str
 
 
 CATEGORY_MAP = {

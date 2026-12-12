@@ -425,13 +425,6 @@ class IndexRuntime(IndentLogger):
         def work(ref: FileRef) -> None:
             request = IndexerRequest(file_ref=ref)
 
-            if indexer.database.has_file(ref):
-                # Early return -- the pre-existing files are filtered
-                # at the planning stage, but if the plan itself contains
-                # duplicate files, the secondary guard is necessary to
-                # avoid processing the file twice.
-                return
-
             path = self.ctx.get_path(ref)
 
             try:

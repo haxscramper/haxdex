@@ -11,6 +11,7 @@ from haxdex_read_media.indexers import (
     file_lsh,
     image_generation,
     image_hash,
+    jcaption_indexexer,
     mime_indexer,
     pdf_indexer,
     safetensor_indexer,
@@ -18,7 +19,10 @@ from haxdex_read_media.indexers import (
 )
 from haxdex_read_media.indexers.chunk_indexing import full_text
 from haxdex_read_media.indexers.full_document import full_document
-from haxdex_read_media.resources.file_reverser import FileReverserResource
-from haxdex_read_media.resources.flm_server import FlmServerResource
+from haxdex_read_media.resources import (
+    file_reverser,
+    flm_server,
+    jcaption_tagger,
+    wd_tagger,
+)
 from haxdex_read_media.resources.pdf.pdf_extractor import PdfExtractor
-from haxdex_read_media.resources.wd_tagger import WdTagger

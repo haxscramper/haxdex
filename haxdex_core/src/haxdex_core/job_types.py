@@ -10,7 +10,8 @@ from hstd_py_lib.indent_logging import (
     IndentedConfigInit,
     read_logging_config,
 )
-from pydantic import BaseModel, BeforeValidator, PlainSerializer, WithJsonSchema
+from pathspec import GitIgnoreSpec
+from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, WithJsonSchema
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
@@ -59,6 +60,8 @@ class BaseResource[R: BaseModel, C: BaseResourceConfig](GenericHandler[R, C]):
 
     - Resource provider is not *expected* to do any sort of DB insertion, caching or
       anything else, but it may do so as needed based on the internal implementation.
+      Internal databases of the resource are considered implementation details and are not
+      automatically managed.
     - Provider overall is close to a `Request -> Result` functor
     - Resource provider might depend on other resource providers
     """
@@ -93,6 +96,8 @@ class BaseResource[R: BaseModel, C: BaseResourceConfig](GenericHandler[R, C]):
 class BaseIndexerConfig(BaseModel, extra="forbid"):
     reset_db: bool = False
     log_path: Optional[Path] = None
+    ignore_spec: list[str] = Field(default_factory=list)
+    "List of gitignore patterns with the same semantics"
 
 
 class BaseIndexer[
@@ -127,6 +132,8 @@ class BaseIndexer[
     required_resources: tuple[type[BaseResource], ...] = ()
     max_parallel: int = 1
 
+    _ignore_spec: Optional[GitIgnoreSpec] = None
+
     def __init__(
         self,
         database: IndexerStore,
@@ -160,6 +167,9 @@ class BaseIndexer[
 
         self.database = database
         self.config = config
+        self._ignore_spec = (
+            GitIgnoreSpec.from_lines(config.ignore_spec) if config.ignore_spec else None
+        )
 
     @classmethod
     def get_table_type(cls) -> type[T]:
@@ -170,8 +180,16 @@ class BaseIndexer[
         return cls.config_type
 
     def can_run(self, path: Path) -> bool:
-        "Check if the path can be processed by the indexer; most commonly filter on extension"
-        return True
+        """
+        Check if the path can be processed by the indexer at all;
+        most commonly filter on extensions, default implementation uses git ignore spec
+        style configuration parameters to validate for the individual file.
+        """
+        if self._ignore_spec:
+            return not self._ignore_spec.match_file(path)
+
+        else:
+            return True
 
     @abstractmethod
     def run(
@@ -186,6 +204,11 @@ class BaseIndexer[
         database. The method will receive an instance of the resource provider to request
         the data, and the dictionary of the indexer stores. The list of provided resources
         and the assets depends on the dependencies declared in the class definition.
+
+        `.run()` will be executed only if the `can_run` returns true, but it does not
+        guard against the file presence itself. The derived `run` should check for the
+        `ctx.db.has_file()` internally and/or implement additional logic for the short
+        circuit evaluation.
         """
         raise NotImplementedError
 

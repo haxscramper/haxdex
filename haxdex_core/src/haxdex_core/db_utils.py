@@ -3,6 +3,7 @@ from collections.abc import Iterator, Sequence
 import sqlalchemy
 from beartype import beartype
 from beartype.typing import Optional
+from pydantic import BaseModel
 from sqlalchemy import Integer
 from sqlalchemy.orm import DeclarativeBase, MappedColumn, mapped_column
 
@@ -11,6 +12,8 @@ from haxdex_core.job_types import (
     BaseIndexer,
     BaseIndexerConfig,
     BaseIndexerOrInstance,
+    BaseResource,
+    BaseResourceConfig,
     normalize_indexer_ref,
 )
 from haxdex_core.types import AnyHashRef
@@ -37,6 +40,16 @@ def get_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
 
 
 type IndexerToResultMap = dict[type[BaseIndexer], Optional[DeclarativeBase]]
+type ResourceToObjectMap = dict[type[BaseResource], BaseResource]
+
+
+@beartype
+def get_resource[R: BaseModel, C: BaseResourceConfig](
+    resource: type[BaseResource[R, C]], result_map: ResourceToObjectMap
+) -> BaseResource[R, C]:
+    result = result_map[resource]
+    assert result is not None
+    return result  # type: ignore
 
 
 @beartype
@@ -49,7 +62,7 @@ def get_one_indexer_result[T: DeclarativeBase, C: BaseIndexerConfig](
     """
     result = result_map[indexer]
     assert result is not None
-    return result
+    return result  # type: ignore
 
 
 def get_all_results_for_hash(
@@ -64,7 +77,8 @@ def get_all_results_for_hash(
     def get_one_result(i: BaseIndexerOrInstance) -> Optional[DeclarativeBase]:
         result = list(
             db.get_indexer_database(i).get_select_for_hash_list(
-                normalize_indexer_ref(i).table_type, [hash]
+                normalize_indexer_ref(i).table_type,  # type: ignore
+                [hash],
             )
         )
         assert len(result) <= 1, f"Indexer {i} created more than one result for {hash}"

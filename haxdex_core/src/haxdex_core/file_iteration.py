@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 class DirConfig(BaseModel, extra="forbid"):
     path: ExistingPath
     ignore: list[str] = Field(default_factory=list)
+    "List of gitignore patterns with the same semantics"
 
 
 @dataclass(slots=True, frozen=True)

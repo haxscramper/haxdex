@@ -123,7 +123,7 @@ class RowProvider(ABC):
 class ObjectListProvider(RowProvider):
     def __init__(
         self,
-        objects: list[Any],
+        objects: Sequence[Any],
         schema: type[BaseModel] | None = None,
     ) -> None:
         self.objects = objects
@@ -195,7 +195,7 @@ class ObjectListProvider(RowProvider):
 class PydanticListProvider(ObjectListProvider):
     def __init__(
         self,
-        objects: list[BaseModel],
+        objects: Sequence[BaseModel],
         schema: type[BaseModel] | None = None,
     ) -> None:
         super().__init__(objects, schema)

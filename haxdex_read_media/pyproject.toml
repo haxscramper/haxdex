@@ -23,6 +23,7 @@ dependencies = [
   "einops",
   "openai",
   "datasketch",
+  "diskcache",
 ]
 
 [dependency-groups]

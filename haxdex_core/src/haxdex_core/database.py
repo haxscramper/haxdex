@@ -100,6 +100,8 @@ class IndexerStore:
         with self._lock, self._engine.begin() as connection:
             yield connection
 
+    # TODO: This function should be moved to the individual indexer so it could
+    # override the implementation as needed for partial incremental updates.
     def has_file(self, ref: AnyHashRef) -> bool:
         statement = (
             select(self.hash_column).where(self.hash_column == get_hash(ref)).limit(1)

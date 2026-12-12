@@ -1,1 +1,6 @@
-{ "folders": [ {"path": "."} ], "settings": {} }
+{
+    "folders": [ {"path": "."} ],
+    "settings": {
+        "python.defaultInterpreterPath": "/home/haxscramper/defaultdirs/workspace/repos/haxdex/.venv"
+    }
+}
