@@ -84,7 +84,7 @@ def test_execute_move_and_trash(
         assert rows[0].action_data is not None
         assert rows[1].action_data is not None
 
-        trash_file = action_executor.config.trash_root / "root" / "b.txt"
+        trash_file = action_executor.config.trash_root / "b.txt"
         assert trash_file.exists()
 
 
