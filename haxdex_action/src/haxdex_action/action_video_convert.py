@@ -41,9 +41,9 @@ class VideoConvertActionHandlerConfig(ActionHandlerConfig):
     vaapi_device: Path = Path("/dev/dri/renderD128")
 
 
-class VideoConvertActionHandler(ActionHandler[VideoConvertAction]):
-    config_type = VideoConvertActionHandlerConfig
-
+class VideoConvertActionHandler(
+    ActionHandler[VideoConvertAction, VideoConvertActionHandlerConfig]
+):
     @beartype
     def __init__(self, config: VideoConvertActionHandlerConfig) -> None:
         super().__init__(config=config)

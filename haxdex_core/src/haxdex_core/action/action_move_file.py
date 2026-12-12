@@ -24,9 +24,7 @@ class MoveActionHandlerConfig(ActionHandlerConfig):
     dry_run: bool
 
 
-class MoveActionHandler(ActionHandler[MoveAction]):
-    config_type = MoveActionHandlerConfig
-
+class MoveActionHandler(ActionHandler[MoveAction, MoveActionHandlerConfig]):
     @beartype
     def __init__(
         self,

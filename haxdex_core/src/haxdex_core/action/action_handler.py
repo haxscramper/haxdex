@@ -78,17 +78,17 @@ class ActionContext:
         return self.runtime.db.get_path(ref)
 
 
-class ActionHandler[A: BaseAction](ABC, IndentLogger):
+class ActionHandler[A: BaseAction, C: ActionHandlerConfig](ABC, IndentLogger):
     """
     Action handler is a base interface for executing and reverting a single action type.
-    The handler declares the action type it can process, and the runtime uses the
-    auto-tracked registry to build the handler map without importing every handler.
+    The handler declares the action and config types it can process, and the runtime
+    uses the auto-tracked registry to build the handler map without importing every handler.
     """
 
     action_type: type[A]
     "Runtime access to the target action type, auto-filled"
-    config_type: type[ActionHandlerConfig]
-    "Runtime access to the handler config type, declared by the derived class"
+    config_type: type[C]
+    "Runtime access to the handler config type, auto-filled"
 
     _registry: ClassVar[list[type[ActionHandler]]] = []
 
@@ -97,7 +97,7 @@ class ActionHandler[A: BaseAction](ABC, IndentLogger):
 
         for base in get_original_bases(cls):
             if get_origin(base) is ActionHandler:
-                (action_type,) = get_args(base)
+                action_type, config_type = get_args(base)
 
                 if not isinstance(action_type, type) or not issubclass(
                     action_type, BaseAction
@@ -107,12 +107,21 @@ class ActionHandler[A: BaseAction](ABC, IndentLogger):
                         "must be a concrete subclass of BaseAction"
                     )
 
+                if not isinstance(config_type, type) or not issubclass(
+                    config_type, ActionHandlerConfig
+                ):
+                    raise TypeError(
+                        f"{cls.__qualname__}: config parameter {config_type!r} "
+                        "must be a concrete subclass of ActionHandlerConfig"
+                    )
+
                 cls.action_type = cast(type[A], action_type)
+                cls.config_type = cast(type[C], config_type)
                 break
         else:
             raise TypeError(
                 f"{cls.__qualname__}: expected a parameterized base "
-                "ActionHandler[ConcreteAction]"
+                "ActionHandler[ConcreteAction, ConcreteConfig]"
             )
 
         ActionHandler._registry.append(cls)
@@ -120,7 +129,7 @@ class ActionHandler[A: BaseAction](ABC, IndentLogger):
     def __init__(
         self,
         ctx: ActionContext,
-        config: ActionHandlerConfig,
+        config: C,
         # TODO: Logging configuration for the individual handlers must be done with the
         # action handler configuration in some way.
         log_config: IndentedConfigInit,
@@ -158,17 +167,8 @@ class ActionHandler[A: BaseAction](ABC, IndentLogger):
         return cls.action_type
 
     @classmethod
-    def get_config_type(cls) -> type[ActionHandlerConfig]:
-        config_type = getattr(cls, "config_type", None)
-        if not isinstance(config_type, type) or not issubclass(
-            config_type, ActionHandlerConfig
-        ):
-            raise TypeError(
-                f"Action handler {cls.__qualname__} has invalid config_type, "
-                f"got {config_type}, but expected a subclass of ActionHandlerConfig"
-            )
-
-        return config_type
+    def get_config_type(cls) -> type[C]:
+        return cls.config_type
 
     @abstractmethod
     def do_action(self, row: OperationRow, action: A) -> None:

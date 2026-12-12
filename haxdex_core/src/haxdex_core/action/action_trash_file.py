@@ -42,9 +42,7 @@ def validate_output_path(dest: Path) -> None:
 
 
 @beartype
-class TrashActionHandler(ActionHandler[TrashAction]):
-    config_type = TrashActionHandlerConfig
-
+class TrashActionHandler(ActionHandler[TrashAction, TrashActionHandlerConfig]):
     def __init__(
         self,
         ctx: ActionContext,
