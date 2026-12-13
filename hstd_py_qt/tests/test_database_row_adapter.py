@@ -8,7 +8,6 @@ import duckdb
 import pytest
 from beartype import beartype
 from beartype.typing import Any
-from hstd_py_qt.misc.qt_test_utils import take_screenshot
 from hstd_py_qt.misc.signal_logger import QtTrace
 from hstd_py_qt.model.row_adapter_sql import (
     DuckDbRowProvider,
@@ -731,7 +730,9 @@ def _edit_cell(
     view.setCurrentIndex(index)
     view.setFocus()
 
-    take_screenshot(view, stable_test_dir / "screenshot.png")
+    qtbot.wait(100)
+    # take_screenshot(view, stable_test_dir / "screenshot.png")
+    # dump_widget(view, stable_test_dir / "view_state.txt")
 
     qtbot.keyClick(view, Qt.Key.Key_F2)
 

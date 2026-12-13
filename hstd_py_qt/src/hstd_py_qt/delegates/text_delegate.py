@@ -8,7 +8,9 @@ from .field_delegate import FieldDelegate
 @beartype
 class TextDelegate(FieldDelegate):
     def createControl(self, parent: QWidget) -> QWidget:
-        return QLineEdit(parent)
+        result = QLineEdit(parent)
+        result.setObjectName("text-delegate-edit")
+        return result
 
     def setControlValue(self, control: QWidget, value: object) -> None:
         cast(QLineEdit, control).setText(cast(str, value))
