@@ -76,6 +76,11 @@ def write_json(path: Path, value: BaseModel) -> None:
     temporary.replace(path)
 
 
+# CLEAN: The tests involving composed adapter should be put into a
+# separate test file, instead of having it into a common utility
+# it is a very specific use case and it should be tested as an edge
+# case for validating the complex model interacction, not as a common
+# utility for multiple test files.
 @beartype
 class ComposedProvider(RowProvider):
     def __init__(self, directory: Path) -> None:

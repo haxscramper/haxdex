@@ -154,6 +154,10 @@ class FieldColumn(ColumnSpec):
 class ScalarColumn(FieldColumn):
     """Share annotation validation and delegate construction for concrete scalar columns."""
 
+    # REFACTOR: Scalar column can be reimplemented in the generic format
+    # as well. There is more than one instance of the generic handler
+    # but the generic handler logic does not require every type to
+    # have only one instance.
     scalar_type: ClassVar[type]
     """Concrete value type accepted by the column, or Enum for enumeration subclasses."""
 

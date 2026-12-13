@@ -221,6 +221,7 @@ class _SqlRowProvider(RowProvider):
         field = path[0]
         write = self.writes[field]
 
+        # REFACTOR: Is it possible to sqlalchemy here?
         assignments = f"{_quote_identifier(write.column)} = ?"
         predicates = " AND ".join(
             f"{_quote_identifier(key.target_column)} IS NOT DISTINCT FROM ?"

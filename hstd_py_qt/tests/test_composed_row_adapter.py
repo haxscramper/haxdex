@@ -172,6 +172,8 @@ def test_invalid_edit_does_not_change_files_or_model(
         ValueError,
         match=r"(?s)first\.png.*annotation\.minimum.*maximum",
     ):
+        # DOC: Model can refuse to set the value, document the related
+        # functions to outline this possibility in the docstring
         model.setData(model.index(position, column), 50)
 
     assert hint_path.read_bytes() == original

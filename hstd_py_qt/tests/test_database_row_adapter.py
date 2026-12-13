@@ -36,6 +36,7 @@ def initialize_database(path: Path, backend: Backend) -> None:
         else duckdb.connect(str(path))
     )
     try:
+        # REFACTOR: This can be rewritten to use sqlalchemy as well
         connection.execute(
             "CREATE TABLE images (id INTEGER PRIMARY KEY, title VARCHAR NOT NULL)"
         )
@@ -68,6 +69,7 @@ def test_joined_result_edits_explicit_target(
     path = database_path(tmp_path, backend)
     initialize_database(path, backend)
 
+    # REFACTOR: to sqlalchemy
     query = (
         "SELECT i.id AS image_key, i.title AS image_title, "
         "a.amount AS annotation_amount, a.amount * 2 AS doubled "
