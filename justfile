@@ -126,3 +126,6 @@ run_to_output target *ARGS:
 reinstall_local:
     uv lock --refresh-package hstd-py-lib
     uv sync --reinstall-package hstd-py-lib
+
+python_static_report:
+    uv run --with mypy mypy --no-incremental . > build/mypy-report.txt 2>&1

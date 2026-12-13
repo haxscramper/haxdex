@@ -41,7 +41,12 @@ class CatalogFile(CatalogBase):
 
 
 class CatalogFilePath(CatalogBase):
-    "File path in a rooted catalog, without resolved absolte paths"
+    """
+    File path in a rooted catalog, without resolved absolte paths. This database lists all
+    the files encountered during processsing, along with their hashes. To restore full
+    path, resolve it through `roots.path + file_paths.relative`
+
+    """
 
     __tablename__ = "file_paths"
 

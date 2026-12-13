@@ -68,10 +68,29 @@ class _ShowDuckDbTable(BaseModel):
         )
 
 
+class _ShowMultiTableQuery(BaseModel):
+    paths: list[Path]
+    query: str
+
+    @beartype
+    def cli_cmd(self) -> None:
+        show_provider(
+            ProviderTableModel(
+                DuckDbRowProvider(
+                    databases=[
+                        SqlDatabase(path=path, name=path.stem) for path in self.paths
+                    ],
+                    query=self.query,
+                )
+            )
+        )
+
+
 class _Cli(BaseSettings):
     model_config = SettingsConfigDict(cli_kebab_case=True)
 
     show_duckdb_table: CliSubCommand[_ShowDuckDbTable]
+    show_multi_query: CliSubCommand[_ShowMultiTableQuery]
 
     @beartype
     def cli_cmd(self) -> None:
