@@ -30,6 +30,10 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
             annotation = dict
             break
 
+        elif annotation is list or origin is list:
+            annotation = list
+            break
+
         elif origin in (UnionType, Union):
             arguments = get_args(annotation)
             members = [member for member in arguments if member is not type(None)]

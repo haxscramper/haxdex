@@ -147,6 +147,7 @@ Steps: {self.steps}, Model: {self.model}
 class ExifMetadataLora(ExifMetadataBase):
     __tablename__ = "exif_metadata_loras"
 
+    # FIXME: Replace with the ID key into the table of hashes
     file_hash: Mapped[str] = mapped_column(
         String(64),
         ForeignKey("exif_metadata.hash"),

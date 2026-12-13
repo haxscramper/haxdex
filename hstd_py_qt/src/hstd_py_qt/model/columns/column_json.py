@@ -161,6 +161,7 @@ class JsonColumn(FieldColumn):
                 ensure_ascii=False,
                 allow_nan=False,
                 separators=(", ", ": "),
+                indent=2,
             )
 
     def sortValue(self, value: Any) -> str:

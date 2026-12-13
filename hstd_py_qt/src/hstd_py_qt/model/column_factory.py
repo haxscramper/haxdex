@@ -100,7 +100,9 @@ def columns_from_schema(
                     (*ancestors, nested_schema),
                 )
 
-            elif resolve_field_type(field.annotation)[0] is dict:
+            elif (resolved := resolve_field_type(field.annotation)[0]) and (
+                resolved is dict or resolved is list
+            ):
                 column = JsonColumn(path, field)
                 column.validate()
                 result.append(column)
