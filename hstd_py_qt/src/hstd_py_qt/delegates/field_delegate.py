@@ -123,6 +123,7 @@ class FieldDelegate(QStyledItemDelegate):
         """Wrap the concrete input widget and install commit/cancel handling."""
         control = self.createControl(parent)
         editor = _FieldEditor(control, self.nullable, parent)
+        editor.setObjectName(f"field-{self.field.title}-editor")
 
         self._watch_control(control, editor)
         self._watch_control(editor, editor)

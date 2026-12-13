@@ -9,6 +9,7 @@ import pytest
 from beartype import beartype
 from beartype.typing import Any
 from hstd_py_qt.misc.qt_test_utils import take_screenshot
+from hstd_py_qt.misc.signal_logger import QtTrace
 from hstd_py_qt.model.row_adapter_sql import (
     DuckDbRowProvider,
     SqlDatabase,
@@ -758,6 +759,7 @@ def test_gui_edits_persist_to_both_databases(
     stable_test_dir: Path,
     backend: Backend,
     use_expression: bool,
+    log_qt_signal_events: QtTrace,
 ) -> None:
     databases = _databases(stable_test_dir, backend)
     provider = _provider_type(backend)(
@@ -768,10 +770,12 @@ def test_gui_edits_persist_to_both_databases(
     )
 
     view = QTableView()
+    view.setObjectName("test_view")
     qtbot.addWidget(view)
 
     try:
         model = ProviderTableModel(provider)
+        model.setObjectName("test_model")
         view.setModel(model)
         model.configureView(view)
         view.resize(1000, 400)
