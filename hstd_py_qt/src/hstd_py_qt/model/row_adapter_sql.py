@@ -1,118 +1,317 @@
 import sqlite3
 from collections import Counter
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
+from uuid import UUID
 
 import duckdb
 from beartype import beartype
 from beartype.typing import Any
 from hstd_py_qt.model.row_adapter import FieldPath, RowProvider
 from pydantic import BaseModel, create_model
+from sqlalchemy import (
+    SelectBase,
+    and_,
+    bindparam,
+    column,
+    literal,
+    literal_column,
+    table,
+    text,
+)
+from sqlalchemy.dialects.sqlite import dialect as SqliteDialect
+from sqlalchemy.engine.default import DefaultDialect
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql import ClauseElement, Executable
+from sqlalchemy.sql.compiler import SQLCompiler
+from sqlalchemy.sql.elements import TextClause, quoted_name
 
 
 @beartype
 @dataclass(frozen=True)
 class SqlKey:
-    result_field: str
-    """
+    """Map a query-result field to a target-table key column."""
 
-    """
+    result_field: str
+    """Query-result field supplying the key value."""
+
     target_column: str
+    """Target-table column compared against the key value."""
 
 
 @beartype
 @dataclass(frozen=True)
 class SqlWrite:
-    """
-    Information on how to translate the edit to the model field back to the table data.
-    It contains the info on which table and column should be updated as well as a
-    parts of the WHERE clause.
-
-    The SQL write is created based on the structure of the query and the underlying tables
-    the data was selected from. For example, if the select is done with
-
-    .. code-block:: sql
-
-        SELECT a.amount AS annotation_amount FROM annotations AS a
-
-    Then the sql write should be
-
-    .. code-block:: python
-
-        writes = {
-            # key in the table is what gets exposed by the model from the query
-            "annotation_amount": SqlWrite(
-                table="annotations", # Table to write to
-                column="amount", # Column to set
-                keys=( # How to find row
-                    SqlKey(
-                        result_field="annotation_key", # Field in the query result
-                        target_column="id", # Field in the `SqlWrite.table` to WHERE check
-                    ),
-                ),
-            ),
-        }
-
-    """
+    """Describe how a result-field edit updates one underlying table row."""
 
     table: str
-    "Which table to edit the data"
+    """Unqualified table name within the containing database configuration."""
+
     column: str
-    "Column name to edit in in the row, used in SET"
+    """Target-table column assigned the edited value."""
+
     keys: tuple[SqlKey, ...]
-    """
-    A way to what row will be edited -- the keys are compiled into the WHERE clause that
-    determines the actual underlying row to edit. For example
-    """
+    """Key mappings combined with null-safe AND predicates."""
 
 
 @beartype
-def _quote_identifier(value: str) -> str:
+@dataclass(frozen=True)
+class SqlDatabase:
+    """Configure one database attached to the provider's native connection."""
+
+    name: str
+    """SQL attachment name used to qualify tables in queries."""
+
+    path: Path
+    """Database file to attach."""
+
+    writes: Mapping[str, SqlWrite] = field(default_factory=dict)
+    """Writable result fields whose target tables belong to this database."""
+
+
+@beartype
+def _validate_identifier(value: str, context: str) -> None:
     if not value or "\x00" in value:
         raise ValueError(
-            f"Invalid SQL identifier {value!r}; "
-            "identifiers must be nonempty and contain no NUL characters"
+            f"Invalid SQL identifier {value!r} for {context}; "
+            "use a nonempty name containing no NUL characters"
         )
-    return '"' + value.replace('"', '""') + '"'
+
+
+@beartype
+def _parameter_value(value: Any) -> Any:
+    match value:
+        case Enum():
+            return value.value
+        case Path():
+            return str(value)
+        case _:
+            return value
+
+
+class _AttachDatabase(Executable, ClauseElement):
+    """Represent ATTACH without requiring an engine or database-specific driver."""
+
+    inherit_cache = False
+
+    def __init__(self, database: SqlDatabase) -> None:
+        self.database = database
+
+
+@compiles(_AttachDatabase)
+def _compile_attach(
+    statement: _AttachDatabase,
+    compiler: SQLCompiler,
+    **kwargs: Any,
+) -> str:
+    # DuckDB requires the attachment path to be a literal rather than a parameter.
+    path = compiler.process(
+        literal(str(statement.database.path.resolve())),
+        literal_binds=True,
+    )
+    name = compiler.preparer.quote_identifier(statement.database.name)
+    return f"ATTACH DATABASE {path} AS {name}"
+
+
+@beartype
+def _sqlite_annotation(
+    name: str,
+    position: int,
+    values: Sequence[tuple[Any, ...]],
+) -> Any:
+    observed = {type(row[position]) for row in values if row[position] is not None}
+
+    match observed:
+        case _ if observed == {int}:
+            return int
+        case _ if observed in ({float}, {int, float}):
+            return float
+        case _ if observed == {str}:
+            return str
+        case _ if observed == {bytes}:
+            return bytes
+        case _:
+            raise TypeError(
+                f"Cannot infer SQLite query column {name!r} from observed "
+                f"types {observed!r}; pass a Pydantic schema for empty, "
+                "entirely NULL, or heterogeneous result columns"
+            )
+
+
+@beartype
+def _duckdb_annotation(
+    name: str,
+    database_type: Any,
+    position: int,
+    values: Sequence[tuple[Any, ...]],
+) -> Any:
+    type_id = database_type.id.upper()
+
+    match type_id:
+        case "BOOLEAN":
+            return bool
+        case (
+            "TINYINT"
+            | "SMALLINT"
+            | "INTEGER"
+            | "BIGINT"
+            | "HUGEINT"
+            | "UTINYINT"
+            | "USMALLINT"
+            | "UINTEGER"
+            | "UBIGINT"
+            | "UHUGEINT"
+            | "VARINT"
+            | "BIGNUM"
+        ):
+            return int
+        case "FLOAT" | "DOUBLE":
+            return float
+        case "DECIMAL":
+            return Decimal
+        case "VARCHAR" | "ENUM" | "BIT":
+            return str
+        case "BLOB":
+            return bytes
+        case "DATE":
+            return date
+        case "TIME" | "TIME_TZ" | "TIME WITH TIME ZONE":
+            return time
+        case (
+            "TIMESTAMP"
+            | "TIMESTAMP_S"
+            | "TIMESTAMP_MS"
+            | "TIMESTAMP_NS"
+            | "TIMESTAMP_TZ"
+            | "TIMESTAMP WITH TIME ZONE"
+        ):
+            return datetime
+        case "INTERVAL":
+            return timedelta
+        case "UUID":
+            return UUID
+        case "MAP":
+            return dict[Any, Any]
+        case "STRUCT":
+            return dict[str, Any]
+        case "LIST":
+            return list[Any]
+        case "ARRAY":
+            observed = {
+                type(row[position]) for row in values if row[position] is not None
+            }
+            if observed == {list}:
+                return list[Any]
+            else:
+                return tuple[Any, ...]
+        case "VARIANT" | "UNION" | "SQLNULL":
+            return Any
+        case _:
+            raise TypeError(
+                f"Query column {name!r} has unsupported automatic DuckDB "
+                f"type {str(database_type)!r}, type ID {type_id!r}; "
+                "pass a Pydantic schema for this result"
+            )
 
 
 @beartype
 class _SqlRowProvider(RowProvider):
+    """Execute queries and transactional edits through a native DB-API connection."""
+
     def __init__(
         self,
         connection: Any,
-        query: str,
+        databases: Sequence[SqlDatabase],
+        query: str | SelectBase | TextClause,
         identity_fields: tuple[str, ...],
-        writes: Mapping[str, SqlWrite] = dict(),
+        dialect: DefaultDialect,
         schema: type[BaseModel] | None = None,
-        parameters: tuple[Any, ...] = (),
+        parameters: Mapping[str, Any] | tuple[Any, ...] = (),
         duck_types: bool = False,
     ) -> None:
-        """
-
-        :param writes: Mapping the model field to the instructions for writing the data
-            back to the underlying SQL model. It is not possible to reliably determine the
-            mapping information from the query alone, so the user has to provide these
-            mappings.
-        """
+        """Attach databases, validate mappings, and materialize the query result."""
 
         self.connection = connection
+        self.databases = tuple(databases)
         self.query = query
         self.parameters = parameters
         self.identity_fields = identity_fields
-        self.writes = writes
+        self._dialect = dialect
+        self._duck_types = duck_types
 
-        cursor = connection.execute(query, parameters)
+        if not self.databases:
+            raise ValueError(
+                "SQL row provider received no databases; "
+                "configure at least one SqlDatabase"
+            )
+
+        reserved_names = {"main", "temp", "memory", "system"}
+        aliases: dict[str, list[str]] = {}
+
+        for database in self.databases:
+            _validate_identifier(database.name, "database attachment")
+
+            normalized = database.name.casefold()
+            aliases.setdefault(normalized, []).append(database.name)
+
+            if normalized in reserved_names:
+                raise ValueError(
+                    f"Database attachment name {database.name!r} is reserved; "
+                    f"use a name outside {sorted(reserved_names)!r}"
+                )
+
+        duplicate_aliases = [names for names in aliases.values() if 1 < len(names)]
+        if duplicate_aliases:
+            raise ValueError(
+                f"Database attachment names collide case-insensitively: "
+                f"{duplicate_aliases!r}; assign a distinct name to each database"
+            )
+
+        owners: dict[str, list[str]] = {}
+        self.writes: dict[str, SqlWrite] = {}
+        self._write_databases: dict[str, str] = {}
+
+        for database in self.databases:
+            for result_field, write in database.writes.items():
+                owners.setdefault(result_field, []).append(database.name)
+                self.writes[result_field] = write
+                self._write_databases[result_field] = database.name
+
+        duplicate_writes = {
+            result_field: names
+            for result_field, names in owners.items()
+            if 1 < len(names)
+        }
+        if duplicate_writes:
+            raise ValueError(
+                f"Writable result fields have multiple database owners: "
+                f"{duplicate_writes!r}; configure each field in exactly one database"
+            )
+
+        for database in self.databases:
+            self._execute(_AttachDatabase(database))
+
+        cursor = self._execute(query, parameters)
         description = tuple(cursor.description or ())
+
+        if not description:
+            raise ValueError(
+                "SQL row-provider query exposes no result columns; "
+                "provide a SELECT query"
+            )
+
         values = cursor.fetchall()
         names = [item[0] for item in description]
+        self._result_types = {item[0]: item[1] for item in description}
 
         duplicates = [name for name, count in Counter(names).items() if 1 < count]
         if duplicates:
             raise ValueError(
-                f"Query exposes duplicate column names {duplicates}; "
+                f"Query exposes duplicate column names {duplicates!r}; "
                 "alias joined columns to unique result names"
             )
 
@@ -121,59 +320,14 @@ class _SqlRowProvider(RowProvider):
 
             for position, name in enumerate(names):
                 if duck_types:
-                    database_type = str(description[position][1]).upper()
-
-                    match database_type:
-                        case "BOOLEAN":
-                            annotation = bool
-                        case (
-                            "TINYINT"
-                            | "SMALLINT"
-                            | "INTEGER"
-                            | "BIGINT"
-                            | "HUGEINT"
-                            | "UTINYINT"
-                            | "USMALLINT"
-                            | "UINTEGER"
-                            | "UBIGINT"
-                            | "UHUGEINT"
-                        ):
-                            annotation = int
-                        case "FLOAT" | "DOUBLE":
-                            annotation = float
-                        case "VARCHAR":
-                            annotation = str
-                        case _ if database_type.startswith("MAP("):
-                            annotation = dict
-                        case _:
-                            raise TypeError(
-                                f"Query column '{name}' has DuckDB type "
-                                f"{database_type!r}; pass a Pydantic schema "
-                                "for types without an automatic scalar mapping"
-                            )
-
+                    annotation = _duckdb_annotation(
+                        name,
+                        description[position][1],
+                        position,
+                        values,
+                    )
                 else:
-                    observed = {
-                        type(row[position])
-                        for row in values
-                        if row[position] is not None
-                    }
-
-                    if observed == {int}:
-                        annotation = int
-                    elif observed in ({float}, {int, float}):
-                        annotation = float
-                    elif observed == {str}:
-                        annotation = str
-                    elif observed == {bytes}:
-                        annotation = bytes
-                    else:
-                        raise TypeError(
-                            f"Cannot infer SQLite query column '{name}' "
-                            f"from observed types {observed!r}; "
-                            "pass a Pydantic schema, especially for empty "
-                            "or entirely NULL result columns"
-                        )
+                    annotation = _sqlite_annotation(name, position, values)
 
                 definitions[name] = (annotation | None, ...)
 
@@ -185,8 +339,8 @@ class _SqlRowProvider(RowProvider):
         if expected != actual:
             raise ValueError(
                 f"Query/schema mismatch: missing result fields "
-                f"{sorted(expected - actual)}, unexpected result fields "
-                f"{sorted(actual - expected)}"
+                f"{sorted(expected - actual)!r}, unexpected result fields "
+                f"{sorted(actual - expected)!r}"
             )
 
         unknown_keys = set(identity_fields) - actual
@@ -195,8 +349,8 @@ class _SqlRowProvider(RowProvider):
         if unknown_keys or unknown_writes:
             raise ValueError(
                 f"Invalid SQL mapping: unknown identity fields "
-                f"{sorted(unknown_keys)}, unknown writable fields "
-                f"{sorted(unknown_writes)}; result fields are {names}"
+                f"{sorted(unknown_keys)!r}, unknown writable fields "
+                f"{sorted(unknown_writes)!r}; result fields are {names!r}"
             )
 
         if self.writes and not identity_fields:
@@ -205,17 +359,24 @@ class _SqlRowProvider(RowProvider):
                 "configure stable, unique result keys"
             )
 
-        for field, write in self.writes.items():
-            if field in identity_fields:
+        for result_field, write in self.writes.items():
+            database_name = self._write_databases[result_field]
+            context = f"writable field {result_field!r} in database {database_name!r}"
+
+            _validate_identifier(write.table, f"table for {context}")
+            _validate_identifier(write.column, f"column for {context}")
+
+            if result_field in identity_fields:
                 raise ValueError(
-                    f"Identity field '{field}' cannot be writable; "
+                    f"Identity field {result_field!r} cannot be writable; "
                     "use a stable, non-editable result identity"
                 )
 
             if not write.keys:
                 raise ValueError(
-                    f"Writable field '{field}' has no target keys for "
-                    f"table '{write.table}'; configure SqlKey mappings"
+                    f"Writable field {result_field!r} targeting "
+                    f"{database_name!r}.{write.table!r} has no keys; "
+                    "configure SqlKey mappings identifying exactly one row"
                 )
 
             unknown = {
@@ -223,15 +384,21 @@ class _SqlRowProvider(RowProvider):
             }
             if unknown:
                 raise ValueError(
-                    f"Writable field '{field}' references missing key "
-                    f"fields {sorted(unknown)}; result fields are {names}"
+                    f"Writable field {result_field!r} references missing key "
+                    f"fields {sorted(unknown)!r}; result fields are {names!r}"
                 )
 
             for key in write.keys:
+                _validate_identifier(
+                    key.target_column,
+                    f"key column for {context}",
+                )
+
                 if key.result_field in self.writes:
                     raise ValueError(
-                        f"Target key '{key.result_field}' for field '{field}' "
-                        "must be read-only"
+                        f"Target key {key.result_field!r} for field "
+                        f"{result_field!r} is writable; target-key result "
+                        "fields must be read-only"
                     )
 
         rows = [
@@ -241,17 +408,56 @@ class _SqlRowProvider(RowProvider):
 
         if identity_fields:
             identities = [self.identity(position) for position in range(len(rows))]
-            duplicates = [
+            duplicate_identities = [
                 identity for identity, count in Counter(identities).items() if 1 < count
             ]
-            if duplicates:
+            if duplicate_identities:
                 raise ValueError(
-                    f"SQL result has duplicate row identities {duplicates!r} "
-                    f"for fields {identity_fields!r}; include enough result "
-                    "keys to identify each joined row uniquely"
+                    f"SQL result has duplicate row identities "
+                    f"{duplicate_identities!r} for fields {identity_fields!r}; "
+                    "include enough result keys to identify each joined row uniquely"
                 )
 
+    def _execute(
+        self,
+        statement: str | ClauseElement,
+        parameters: Mapping[str, Any] | tuple[Any, ...] = (),
+    ) -> Any:
+        """Compile SQLAlchemy statements and execute them without an engine."""
+
+        if isinstance(statement, str):
+            if isinstance(parameters, tuple):
+                return self.connection.execute(
+                    statement,
+                    tuple(_parameter_value(value) for value in parameters),
+                )
+            else:
+                statement = text(statement)
+        elif isinstance(parameters, tuple) and parameters:
+            raise TypeError(
+                f"SQLAlchemy statement received positional parameters "
+                f"{parameters!r}; use named parameters or bind values "
+                "directly in the expression"
+            )
+
+        supplied = dict(parameters) if isinstance(parameters, Mapping) else {}
+        compiled = statement.compile(dialect=self._dialect)
+        expanded = compiled.construct_expanded_state(supplied)
+
+        values: list[Any] = []
+        for name in expanded.positiontup or ():
+            value = expanded.parameters[name]
+
+            if name in expanded.processors:
+                value = expanded.processors[name](value)
+
+            values.append(_parameter_value(value))
+
+        return self.connection.execute(expanded.statement, tuple(values))
+
     def identity(self, position: int) -> object:
+        """Return the configured stable identity, or the read-only row position."""
+
         if self.identity_fields:
             return tuple(
                 getattr(self.rows[position], name) for name in self.identity_fields
@@ -260,7 +466,22 @@ class _SqlRowProvider(RowProvider):
             return position
 
     def can_edit(self, path: FieldPath) -> bool:
+        """Allow edits only to explicitly mapped top-level result fields."""
+
         return len(path) == 1 and path[0] in self.writes
+
+    def _write_value(self, result_field: str, value: Any) -> Any:
+        """Preserve DuckDB container types when binding edited Python values."""
+
+        value = _parameter_value(value)
+
+        if self._duck_types and value is not None:
+            database_type = self._result_types[result_field]
+
+            if database_type.id.upper() in {"MAP", "STRUCT", "LIST", "ARRAY"}:
+                value = duckdb.Value(value, database_type)
+
+        return value
 
     def write_data(
         self,
@@ -269,49 +490,81 @@ class _SqlRowProvider(RowProvider):
         candidate: BaseModel,
         path: FieldPath,
     ) -> BaseModel:
-        field = path[0]
-        write = self.writes[field]
+        """Update exactly one target row and reload its query projection atomically."""
 
-        # REFACTOR: Is it possible to sqlalchemy here?
-        assignments = f"{_quote_identifier(write.column)} = ?"
-        predicates = " AND ".join(
-            f"{_quote_identifier(key.target_column)} IS NOT DISTINCT FROM ?"
-            for key in write.keys
+        if not self.can_edit(path):
+            raise ValueError(
+                f"Cannot edit SQL result path {path!r}; writable top-level "
+                f"fields are {sorted(self.writes)!r}"
+            )
+
+        result_field = path[0]
+        write = self.writes[result_field]
+        database_name = self._write_databases[result_field]
+
+        column_names = tuple(
+            dict.fromkeys(
+                (
+                    write.column,
+                    *(key.target_column for key in write.keys),
+                )
+            )
         )
+        target = table(
+            quoted_name(write.table, True),
+            *(column(quoted_name(name, True)) for name in column_names),
+            schema=quoted_name(database_name, True),
+        )
+
+        predicates = [
+            target.c[key.target_column].is_not_distinct_from(
+                bindparam(f"target_key_{index}")
+            )
+            for index, key in enumerate(write.keys)
+        ]
+
         statement = (
-            f"UPDATE {_quote_identifier(write.table)} "
-            f"SET {assignments} WHERE {predicates} RETURNING 1"
+            target.update()
+            .values({target.c[write.column]: bindparam("edited_value")})
+            .where(and_(*predicates))
+            .returning(literal_column("1"))
         )
 
-        value = getattr(candidate, field)
-        if isinstance(value, Enum):
-            value = value.value
-        elif isinstance(value, Path):
-            value = str(value)
-
-        parameters = (
-            value,
-            *(getattr(current, key.result_field) for key in write.keys),
+        parameters: dict[str, Any] = {
+            "edited_value": self._write_value(
+                result_field,
+                getattr(candidate, result_field),
+            ),
+        }
+        parameters.update(
+            {
+                f"target_key_{index}": _parameter_value(
+                    getattr(current, key.result_field)
+                )
+                for index, key in enumerate(write.keys)
+            }
         )
 
-        self.connection.execute("BEGIN TRANSACTION")
+        identity = self.identity(position)
+        self._execute(text("BEGIN TRANSACTION"))
+
         try:
-            affected = self.connection.execute(
-                statement,
-                parameters,
-            ).fetchall()
+            affected = self._execute(statement, parameters).fetchall()
 
             if len(affected) != 1:
+                key_values = {
+                    key.target_column: getattr(current, key.result_field)
+                    for key in write.keys
+                }
                 raise ValueError(
-                    f"Editing result row {self.identity(position)!r}, "
-                    f"field '{field}' matched {len(affected)} records in "
-                    f"table '{write.table}'; expected exactly one record "
-                    f"using keys {write.keys!r}"
+                    f"Editing result row {identity!r}, field {result_field!r}, "
+                    f"matched {len(affected)} records in "
+                    f"{database_name!r}.{write.table!r}; expected exactly one "
+                    f"record using target keys {key_values!r}"
                 )
 
-            cursor = self.connection.execute(self.query, self.parameters)
+            cursor = self._execute(self.query, self.parameters)
             names = [item[0] for item in cursor.description]
-            identity = self.identity(position)
             refreshed: list[BaseModel] = []
 
             for values in cursor.fetchall():
@@ -319,47 +572,53 @@ class _SqlRowProvider(RowProvider):
                 row_identity = tuple(
                     getattr(row, name) for name in self.identity_fields
                 )
+
                 if row_identity == identity:
                     refreshed.append(row)
 
             if len(refreshed) != 1:
                 raise ValueError(
-                    f"Editing result row {identity!r}, field '{field}' "
-                    f"left {len(refreshed)} matching query rows; expected "
-                    "one row with the same stable identity"
+                    f"Editing result row {identity!r}, field {result_field!r}, "
+                    f"left {len(refreshed)} matching query rows; expected one "
+                    "row with the same stable identity"
                 )
 
-            self.connection.execute("COMMIT")
+            self._execute(text("COMMIT"))
         except Exception:
-            self.connection.execute("ROLLBACK")
+            self._execute(text("ROLLBACK"))
             raise
 
         return refreshed[0]
 
     def close(self) -> None:
+        """Close the native connection and all its database attachments."""
+
         self.connection.close()
 
 
 @beartype
 class SqliteRowProvider(_SqlRowProvider):
+    """Query attached SQLite files through the standard-library driver."""
+
     def __init__(
         self,
-        database: Path,
-        query: str,
+        databases: Sequence[SqlDatabase],
+        query: str | SelectBase | TextClause,
         identity_fields: tuple[str, ...] = (),
-        writes: Mapping[str, SqlWrite] = dict(),
         schema: type[BaseModel] | None = None,
-        parameters: tuple[Any, ...] = (),
+        parameters: Mapping[str, Any] | tuple[Any, ...] = (),
     ) -> None:
-        connection = sqlite3.connect(database, autocommit=True)
+        connection = sqlite3.connect(":memory:", autocommit=True)
+
         try:
             super().__init__(
-                connection,
-                query,
-                identity_fields,
-                writes,
-                schema,
-                parameters,
+                connection=connection,
+                databases=databases,
+                query=query,
+                identity_fields=identity_fields,
+                dialect=SqliteDialect(paramstyle="qmark"),
+                schema=schema,
+                parameters=parameters,
             )
         except Exception:
             connection.close()
@@ -368,24 +627,29 @@ class SqliteRowProvider(_SqlRowProvider):
 
 @beartype
 class DuckDbRowProvider(_SqlRowProvider):
+    """Query attached DuckDB files without requiring duckdb-engine."""
+
     def __init__(
         self,
-        database: Path,
-        query: str,
+        databases: Sequence[SqlDatabase],
+        query: str | SelectBase | TextClause,
         identity_fields: tuple[str, ...] = (),
-        writes: Mapping[str, SqlWrite] = dict(),
         schema: type[BaseModel] | None = None,
-        parameters: tuple[Any, ...] = (),
+        parameters: Mapping[str, Any] | tuple[Any, ...] = (),
     ) -> None:
-        connection = duckdb.connect(str(database))
+        connection = duckdb.connect(":memory:")
+        dialect = DefaultDialect(paramstyle="qmark")
+        dialect.supports_native_boolean = True
+
         try:
             super().__init__(
-                connection,
-                query,
-                identity_fields,
-                writes,
-                schema,
-                parameters,
+                connection=connection,
+                databases=databases,
+                query=query,
+                identity_fields=identity_fields,
+                dialect=dialect,
+                schema=schema,
+                parameters=parameters,
                 duck_types=True,
             )
         except Exception:

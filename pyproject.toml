@@ -99,6 +99,7 @@ ignore = [
             # etc.
     "PIE808", # "unnecessary" start argument for `range()`
     "RUF100",
+    "F541",
 ]
 
 [tool.ty.rules] 

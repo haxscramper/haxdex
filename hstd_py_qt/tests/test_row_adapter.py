@@ -228,8 +228,5 @@ class UnsupportedRow(BaseModel):
 
 @beartype
 def test_unsupported_annotation_names_field(qtbot: QtBot) -> None:
-    with pytest.raises(
-        TypeError,
-        match=r"values.*override",
-    ):
+    with pytest.raises(TypeError, match=r"scalar.*override"):
         ProviderTableModel(PydanticListProvider([UnsupportedRow(values=[])]))

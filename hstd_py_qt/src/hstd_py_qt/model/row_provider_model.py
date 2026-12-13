@@ -104,6 +104,9 @@ class ProviderTableModel(AbstractColumnItemModel):
         return changed
 
     def configureView(self, view: PyQt6.QtWidgets.QAbstractItemView) -> None:
+        """
+        Automatically configure delegates for all columns that provide the overrides.
+        """
         for position, column in enumerate(self.columns):
             delegate = column.createDelegate(view)
             if delegate is not None:
