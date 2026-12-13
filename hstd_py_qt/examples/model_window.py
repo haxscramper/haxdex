@@ -1,8 +1,11 @@
+import json
 import sys
+from ctypes import ArgumentError
 from pathlib import Path
 from typing import Optional
 
 import duckdb
+import yaml
 from beartype import beartype
 from hstd_py_lib.script_logging import get_custom_traceback_handler
 from hstd_py_qt.model.row_adapter_sql import DuckDbRowProvider
@@ -11,7 +14,6 @@ from pydantic import BaseModel
 from pydantic_settings import (
     BaseSettings,
     CliApp,
-    CliPositionalArg,
     CliSubCommand,
     SettingsConfigDict,
 )
@@ -32,19 +34,19 @@ def show_provider(model: ProviderTableModel):
 
 
 class _ShowDuckDbTable(BaseModel):
-    path: CliPositionalArg[Path]
-    table: CliPositionalArg[str | None] = None
+    path: Path
+    table: str | None = None
     query: Optional[str] = None
 
     @beartype
     def cli_cmd(self) -> None:
-        if self.table is None:
+        if self.table is None and self.query is None:
             with duckdb.connect(str(self.path), read_only=True) as connection:
                 tables = connection.execute("SHOW TABLES").fetchall()
 
             available = ", ".join(repr(row[0]) for row in tables) or "(none)"
             raise SystemExit(
-                f"Missing TABLE argument for database {str(self.path)!r}. "
+                f"Missing TABLE or QUERY argument for database {str(self.path)!r}. "
                 f"Available tables: {available}. "
                 "Pass a table name after the database path."
             )
@@ -71,7 +73,24 @@ class _Cli(BaseSettings):
 
 @beartype
 def cli() -> None:
-    CliApp.run(_Cli)
+    arguments = sys.argv[1:]
+
+    if arguments and (conf_file := Path(arguments[0])) and conf_file.is_file():
+        config_path = Path(arguments.pop(0))
+        match conf_file.suffix:
+            case ".json":
+                settings = json.loads(config_path.read_text())
+
+            case ".yaml":
+                settings = yaml.safe_load(config_path.read_text())
+
+            case _:
+                raise ArgumentError(f"Unexected input config {config_path!r}")
+
+    else:
+        settings = {}
+
+    CliApp.run(_Cli, cli_args=arguments, **settings)
 
 
 if __name__ == "__main__":
