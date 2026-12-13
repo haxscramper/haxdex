@@ -8,6 +8,7 @@ from hstd_py_qt.delegates.field_delegate import resolve_field_type
 from hstd_py_qt.model.row_adapter import ColumnSplicingConfig, FieldPath
 from pydantic import BaseModel
 
+from .columns import column_image, column_tags  # noqa
 from .columns.column_boolean import BooleanColumn
 from .columns.column_enum import EnumColumn
 from .columns.column_float import FloatColumn

@@ -365,9 +365,16 @@ class _SqlRowProvider(RowProvider):
         dialect: DefaultDialect,
         schema: type[BaseModel] | None = None,
         parameters: Mapping[str, Any] | tuple[Any, ...] = (),
+        schema_overrides: Mapping[str, Any] | None = None,
         duck_types: bool = False,
     ) -> None:
-        """Attach databases, validate mappings, and materialize the query result."""
+        # TODO: DOC cover the remaining arguments.
+        """
+        Attach databases, validate mappings, and materialize the query result.
+
+        :param schema_overrides: Configure how individual column in the query result is
+            going to be interpreted at the type level.
+        """
 
         self.connection = connection
         self.databases = tuple(databases)
@@ -449,20 +456,42 @@ class _SqlRowProvider(RowProvider):
                 "alias joined columns to unique result names"
             )
 
+        overrides = dict(schema_overrides or {})
+        unknown_overrides = overrides.keys() - set(names)
+
+        if unknown_overrides:
+            raise ValueError(
+                f"Schema overrides reference missing query columns "
+                f"{sorted(unknown_overrides)!r}; available result columns "
+                f"are {names!r}. Use query-result column names as override keys"
+            )
+
+        if schema is not None and overrides:
+            raise ValueError(
+                f"Schema overrides for columns {sorted(overrides)!r} cannot "
+                f"be combined with explicit schema {schema.__name__!r}; "
+                "omit schema to customize inferred column types, or declare "
+                "the desired types directly in the explicit schema"
+            )
+
         if schema is None:
             definitions: dict[str, Any] = {}
 
             for position, name in enumerate(names):
-                if duck_types:
+                if name in overrides:
+                    annotation = overrides[name]
+                elif duck_types:
                     annotation = _duckdb_annotation(
                         (name,),
                         description[position][1],
                     )
-
                 else:
                     annotation = _sqlite_annotation(name, position, values)
 
-                definitions[name] = (annotation | None, ...)
+                if name in overrides:
+                    definitions[name] = (annotation, ...)
+                else:
+                    definitions[name] = (annotation | None, ...)
 
             schema = create_model("SqlResultRow", **definitions)
 
@@ -740,6 +769,7 @@ class SqliteRowProvider(_SqlRowProvider):
         identity_fields: tuple[str, ...] = (),
         schema: type[BaseModel] | None = None,
         parameters: Mapping[str, Any] | tuple[Any, ...] = (),
+        schema_overrides: Mapping[str, Any] | None = None,
     ) -> None:
         connection = sqlite3.connect(":memory:", autocommit=True)
 
@@ -752,6 +782,7 @@ class SqliteRowProvider(_SqlRowProvider):
                 dialect=SqliteDialect(paramstyle="qmark"),
                 schema=schema,
                 parameters=parameters,
+                schema_overrides=schema_overrides,
             )
         except Exception:
             connection.close()
@@ -769,6 +800,7 @@ class DuckDbRowProvider(_SqlRowProvider):
         identity_fields: tuple[str, ...] = (),
         schema: type[BaseModel] | None = None,
         parameters: Mapping[str, Any] | tuple[Any, ...] = (),
+        schema_overrides: Mapping[str, Any] | None = None,
     ) -> None:
         connection = duckdb.connect(":memory:")
         dialect = DefaultDialect(paramstyle="qmark")
@@ -783,6 +815,7 @@ class DuckDbRowProvider(_SqlRowProvider):
                 dialect=dialect,
                 schema=schema,
                 parameters=parameters,
+                schema_overrides=schema_overrides,
                 duck_types=True,
             )
         except Exception:

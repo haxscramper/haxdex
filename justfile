@@ -63,6 +63,13 @@ undo_act: schema
 gammaray_file_tree: schema
     uv run gammaray $(uv run which python) src/haxdex/cli/cli.py file_tree_view "{{ CONFIG_FILE }}"
 
+# uv lock --upgrade-package 'PyQt6-Qt6==6.12.1' to match the qt symbol for the deps
+gammaray_target *args: 
+    uv run gammaray $(uv run which python) {{args}}
+
+py_spy_target outfile *args:
+    uv run py-spy record --format chrometrace -o {{outfile}} -- \
+      python {{args}}
 
 
 HAXDEX_ROOT := source_directory()

@@ -7,7 +7,11 @@ from typing import Optional
 import duckdb
 import yaml
 from beartype import beartype
+from beartype.typing import Tuple
 from hstd_py_lib.script_logging import get_custom_traceback_handler
+from hstd_py_qt.delegates.tags_delegate import TagsCollection
+from hstd_py_qt.model.columns.column_scalar import FieldColumn
+from hstd_py_qt.model.row_adapter import FieldPath
 from hstd_py_qt.model.row_adapter_sql import DuckDbRowProvider, SqlDatabase
 from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel
@@ -17,7 +21,7 @@ from pydantic_settings import (
     CliSubCommand,
     SettingsConfigDict,
 )
-from PyQt6.QtWidgets import QApplication, QMainWindow, QTableView
+from PyQt6.QtWidgets import QApplication, QHeaderView, QMainWindow, QTableView
 
 
 def show_provider(model: ProviderTableModel):
@@ -29,8 +33,21 @@ def show_provider(model: ProviderTableModel):
     view = QTableView()
     window.setCentralWidget(view)
     view.setModel(model)
+    model.configureView(view)
+    view.horizontalHeader().setSectionResizeMode(
+        QHeaderView.ResizeMode.ResizeToContents,
+    )
+    view.verticalHeader().setSectionResizeMode(
+        QHeaderView.ResizeMode.ResizeToContents,
+    )
 
     return application.exec()
+
+
+supported_overrides = {
+    "TagsCollection": TagsCollection,
+    "Path": Path,
+}
 
 
 class _ShowDuckDbTable(BaseModel):
@@ -63,14 +80,18 @@ class _ShowDuckDbTable(BaseModel):
                     query=self.query
                     if self.query
                     else f"select * from {self.path.stem}.{self.table}",
-                )
-            )
+                ),
+            ),
         )
 
 
 class _ShowMultiTableQuery(BaseModel):
     paths: list[Path]
     query: str
+
+    override: list[Tuple[FieldPath, str]]
+    "Map the query result type to the column names"
+    column_types: dict[str, str]
 
     @beartype
     def cli_cmd(self) -> None:
@@ -81,7 +102,14 @@ class _ShowMultiTableQuery(BaseModel):
                         SqlDatabase(path=path, name=path.stem) for path in self.paths
                     ],
                     query=self.query,
-                )
+                    schema_overrides={
+                        k: supported_overrides[v] for k, v in self.column_types.items()
+                    },
+                ),
+                overrides={
+                    key: FieldColumn.get_type_map()[value]
+                    for key, value in self.override
+                },
             )
         )
 

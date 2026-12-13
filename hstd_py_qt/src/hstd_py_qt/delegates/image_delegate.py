@@ -69,6 +69,10 @@ class ImageDelegate(QStyledItemDelegate):
     ) -> None:
         super().__init__(view)
 
+        from loguru import logger
+
+        logger.debug("Created image delegate")
+
         if cache_limit < 1:
             raise ValueError(f"Image cache_limit must be positive, got {cache_limit}")
 

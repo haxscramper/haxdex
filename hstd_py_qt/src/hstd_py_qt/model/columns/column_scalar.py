@@ -5,6 +5,7 @@ from typing import override
 
 from beartype import beartype
 from beartype.typing import Any, ClassVar
+from haxdex_core.generic_handler import SubtypeTracker
 from hstd_py_qt.delegates.field_delegate import resolve_field_type
 from hstd_py_qt.model.column_model import ColumnSpec
 from hstd_py_qt.model.row_adapter import FieldPath, RowProvider
@@ -36,9 +37,16 @@ def _read_path(row: BaseModel, path: FieldPath) -> Any:
     return value
 
 
-@beartype
-class FieldColumn(ColumnSpec):
-    """Map a row attribute path to Qt roles and route edits through its provider."""
+class FieldColumn(
+    ColumnSpec,
+    SubtypeTracker,
+    track_root=True,
+):
+    """
+    Map a row attribute path to Qt roles and route edits through its provider.
+    Field column class inherits from SubtypeTracker and automatically registers all
+    derived types.
+    """
 
     def __init__(self, path: FieldPath, field: FieldInfo) -> None:
         """Retain the attribute path, schema metadata, and displayed header."""
