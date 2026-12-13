@@ -16,15 +16,56 @@ from pydantic import BaseModel, create_model
 @dataclass(frozen=True)
 class SqlKey:
     result_field: str
+    """
+
+    """
     target_column: str
 
 
 @beartype
 @dataclass(frozen=True)
 class SqlWrite:
+    """
+    Information on how to translate the edit to the model field back to the table data.
+    It contains the info on which table and column should be updated as well as a
+    parts of the WHERE clause.
+
+    The SQL write is created based on the structure of the query and the underlying tables
+    the data was selected from. For example, if the select is done with
+
+    .. code-block:: sql
+
+        SELECT a.amount AS annotation_amount FROM annotations AS a
+
+    Then the sql write should be
+
+    .. code-block:: python
+
+        writes = {
+            # key in the table is what gets exposed by the model from the query
+            "annotation_amount": SqlWrite(
+                table="annotations", # Table to write to
+                column="amount", # Column to set
+                keys=( # How to find row
+                    SqlKey(
+                        result_field="annotation_key", # Field in the query result
+                        target_column="id", # Field in the `SqlWrite.table` to WHERE check
+                    ),
+                ),
+            ),
+        }
+
+    """
+
     table: str
+    "Which table to edit the data"
     column: str
+    "Column name to edit in in the row, used in SET"
     keys: tuple[SqlKey, ...]
+    """
+    A way to what row will be edited -- the keys are compiled into the WHERE clause that
+    determines the actual underlying row to edit. For example
+    """
 
 
 @beartype
@@ -44,16 +85,24 @@ class _SqlRowProvider(RowProvider):
         connection: Any,
         query: str,
         identity_fields: tuple[str, ...],
-        writes: Mapping[str, SqlWrite] | None = None,
+        writes: Mapping[str, SqlWrite] = dict(),
         schema: type[BaseModel] | None = None,
         parameters: tuple[Any, ...] = (),
         duck_types: bool = False,
     ) -> None:
+        """
+
+        :param writes: Mapping the model field to the instructions for writing the data
+            back to the underlying SQL model. It is not possible to reliably determine the
+            mapping information from the query alone, so the user has to provide these
+            mappings.
+        """
+
         self.connection = connection
         self.query = query
         self.parameters = parameters
         self.identity_fields = identity_fields
-        self.writes = dict(writes or {})
+        self.writes = writes
 
         cursor = connection.execute(query, parameters)
         description = tuple(cursor.description or ())
@@ -296,7 +345,7 @@ class SqliteRowProvider(_SqlRowProvider):
         database: Path,
         query: str,
         identity_fields: tuple[str, ...] = (),
-        writes: Mapping[str, SqlWrite] | None = None,
+        writes: Mapping[str, SqlWrite] = dict(),
         schema: type[BaseModel] | None = None,
         parameters: tuple[Any, ...] = (),
     ) -> None:
@@ -322,7 +371,7 @@ class DuckDbRowProvider(_SqlRowProvider):
         database: Path,
         query: str,
         identity_fields: tuple[str, ...] = (),
-        writes: Mapping[str, SqlWrite] | None = None,
+        writes: Mapping[str, SqlWrite] = dict(),
         schema: type[BaseModel] | None = None,
         parameters: tuple[Any, ...] = (),
     ) -> None:

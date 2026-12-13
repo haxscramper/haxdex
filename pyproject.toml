@@ -105,3 +105,8 @@ ignore = [
 # Buggy, does not work, does not make sense 
 lost-keyword-for-regular-parameter = "ignore"
 incompatible-method-override = "ignore"
+
+[dependency-groups]
+docs = [
+    "sphinx>=8.2",
+]

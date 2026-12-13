@@ -12,6 +12,8 @@ from PyQt6.QtCore import QModelIndex, QObject, Qt
 
 @beartype
 class ProviderTableModel(AbstractColumnItemModel):
+    columns: list[FieldColumn]  # type: ignore
+
     def __init__(
         self,
         provider: RowProvider,
