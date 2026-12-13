@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
+from functools import reduce
+from operator import or_
 from pathlib import Path
 from uuid import UUID
 
@@ -84,11 +86,24 @@ def _validate_identifier(value: str, context: str) -> None:
 
 @beartype
 def _parameter_value(value: Any) -> Any:
+    """Recursively convert model values into database-compatible parameters."""
+
     match value:
+        case BaseModel():
+            return _parameter_value(value.model_dump(mode="python"))
         case Enum():
-            return value.value
+            return _parameter_value(value.value)
         case Path():
             return str(value)
+        case dict():
+            return {
+                _parameter_value(key): _parameter_value(item)
+                for key, item in value.items()
+            }
+        case list():
+            return [_parameter_value(item) for item in value]
+        case tuple():
+            return tuple(_parameter_value(item) for item in value)
         case _:
             return value
 
@@ -118,6 +133,71 @@ def _compile_attach(
 
 
 @beartype
+def _duckdb_shape_name(database_type: Any) -> str:
+    """
+    Encode the mapped type structure without query paths.
+
+    The algorithm is similar to the c++ mangling logic but designed to produce more human
+    readable type names and structures. `{label: "text", result: 12}` in the duck db
+    query will result in the `SqlStruct_sText_iResult()` pydantic type in the resulting
+    auto-generated model.
+    """
+
+    match database_type.id.upper():
+        case "STRUCT":
+            fields = [
+                f"{_duckdb_shape_name(field_type)}"
+                f"{field_name[:1].upper()}{field_name[1:]}"
+                for field_name, field_type in database_type.children
+            ]
+            return "SqlStruct_" + "_".join(fields)
+
+        case "MAP":
+            metadata = dict(database_type.children)
+            key = _duckdb_shape_name(metadata["key"])
+            value = _duckdb_shape_name(metadata["value"])
+            return f"Map_{key}_{value}"
+
+        case "LIST":
+            metadata = database_type.children
+            element = _duckdb_shape_name(metadata[0][1])
+            return f"List_{element}"
+
+        case "ARRAY":
+            metadata = database_type.children
+            element = _duckdb_shape_name(metadata[0][1])
+            size = dict(metadata)["size"]
+            return f"Array{size}_{element}"
+
+        case "UNION":
+            members = [
+                f"{_duckdb_shape_name(member_type)}"
+                f"{member_name[:1].upper()}{member_name[1:]}"
+                for member_name, member_type in database_type.children
+            ]
+            return "Union_" + "_".join(members)
+
+        case _:
+            annotation = _duckdb_annotation((), database_type)
+            prefixes = {
+                bool: "b",
+                int: "i",
+                float: "f",
+                str: "s",
+                bytes: "Bytes",
+                Decimal: "Decimal",
+                date: "Date",
+                time: "Time",
+                datetime: "Datetime",
+                timedelta: "Timedelta",
+                UUID: "Uuid",
+                type(None): "Null",
+                Any: "Any",
+            }
+            return prefixes[annotation]
+
+
+@beartype
 def _sqlite_annotation(
     name: str,
     position: int,
@@ -144,11 +224,11 @@ def _sqlite_annotation(
 
 @beartype
 def _duckdb_annotation(
-    name: str,
+    path: tuple[str, ...],
     database_type: Any,
-    position: int,
-    values: Sequence[tuple[Any, ...]],
 ) -> Any:
+    """Map DuckDB metadata recursively, naming struct models by result-field path."""
+
     type_id = database_type.id.upper()
 
     match type_id:
@@ -194,26 +274,80 @@ def _duckdb_annotation(
             return timedelta
         case "UUID":
             return UUID
+
         case "MAP":
-            return dict[Any, Any]
+            metadata = dict(database_type.children)
+            key_annotation = _duckdb_annotation(
+                (*path, "map-key"),
+                metadata["key"],
+            )
+            value_annotation = _duckdb_annotation(
+                (*path, "map-value"),
+                metadata["value"],
+            )
+            return dict[key_annotation, value_annotation | None]
+
         case "STRUCT":
-            return dict[str, Any]
+            definitions: dict[str, Any] = {}
+
+            for field_name, field_type in database_type.children:
+                if field_name.startswith("_") or hasattr(BaseModel, field_name):
+                    raise ValueError(
+                        f"DuckDB struct field {field_name!r} at path {path!r} "
+                        "cannot be used directly as a Pydantic field because it "
+                        "starts with an underscore or conflicts with a BaseModel "
+                        "attribute; rename it in the query or supply a schema "
+                        "with an explicit field alias"
+                    )
+
+                annotation = _duckdb_annotation(
+                    (*path, "struct-field", field_name),
+                    field_type,
+                )
+                definitions[field_name] = (annotation | None, ...)
+
+            model_name = _duckdb_shape_name(database_type)
+
+            return create_model(model_name, **definitions)
+
         case "LIST":
-            return list[Any]
+            metadata = database_type.children
+            annotation = _duckdb_annotation(
+                (*path, "list-element"),
+                metadata[0][1],
+            )
+            return list[annotation | None]
+
         case "ARRAY":
-            observed = {
-                type(row[position]) for row in values if row[position] is not None
-            }
-            if observed == {list}:
-                return list[Any]
-            else:
-                return tuple[Any, ...]
-        case "VARIANT" | "UNION" | "SQLNULL":
+            metadata = database_type.children
+            annotation = _duckdb_annotation(
+                (*path, "array-element"),
+                metadata[0][1],
+            )
+            size = dict(metadata)["size"]
+            element_annotations = (annotation | None,) * size
+            return tuple[element_annotations]
+
+        case "UNION":
+            annotations = [
+                _duckdb_annotation(
+                    (*path, "union-member", member_name),
+                    member_type,
+                )
+                for member_name, member_type in database_type.children
+            ]
+            return reduce(or_, annotations) | None
+
+        case "SQLNULL":
+            return type(None)
+
+        case "VARIANT":
             return Any
+
         case _:
             raise TypeError(
-                f"Query column {name!r} has unsupported automatic DuckDB "
-                f"type {str(database_type)!r}, type ID {type_id!r}; "
+                f"Query field at path {path!r} has unsupported automatic "
+                f"DuckDB type {str(database_type)!r}, type ID {type_id!r}; "
                 "pass a Pydantic schema for this result"
             )
 
@@ -321,11 +455,10 @@ class _SqlRowProvider(RowProvider):
             for position, name in enumerate(names):
                 if duck_types:
                     annotation = _duckdb_annotation(
-                        name,
+                        (name,),
                         description[position][1],
-                        position,
-                        values,
                     )
+
                 else:
                     annotation = _sqlite_annotation(name, position, values)
 

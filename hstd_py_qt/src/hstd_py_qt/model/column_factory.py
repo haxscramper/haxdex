@@ -1,7 +1,9 @@
 from collections.abc import Mapping
 from enum import Enum
+from pprint import pformat
 
 from beartype import beartype
+from hstd_py_lib.script_logging import ExceptionContextNote
 from hstd_py_qt.delegates.field_delegate import resolve_field_type
 from hstd_py_qt.model.row_adapter import ColumnSplicingConfig, FieldPath
 from pydantic import BaseModel
@@ -108,7 +110,13 @@ def columns_from_schema(
                 column.validate()
                 result.append(column)
 
-    visit(schema, (), ())
+    with ExceptionContextNote(
+        lambda: (
+            f"formatting schema {schema.__name__}:\n"
+            f"{pformat(schema.model_fields, sort_dicts=False)}"
+        )
+    ):
+        visit(schema, (), ())
 
     unknown = set(overrides) - consumed
     if unknown:

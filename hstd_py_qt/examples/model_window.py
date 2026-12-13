@@ -8,7 +8,7 @@ import duckdb
 import yaml
 from beartype import beartype
 from hstd_py_lib.script_logging import get_custom_traceback_handler
-from hstd_py_qt.model.row_adapter_sql import DuckDbRowProvider
+from hstd_py_qt.model.row_adapter_sql import DuckDbRowProvider, SqlDatabase
 from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel
 from pydantic_settings import (
@@ -54,8 +54,15 @@ class _ShowDuckDbTable(BaseModel):
         show_provider(
             ProviderTableModel(
                 DuckDbRowProvider(
-                    database=self.path,
-                    query=self.query if self.query else f"select * from {self.table}",
+                    databases=[
+                        SqlDatabase(
+                            path=self.path,
+                            name=self.path.stem,
+                        )
+                    ],
+                    query=self.query
+                    if self.query
+                    else f"select * from {self.path.stem}.{self.table}",
                 )
             )
         )

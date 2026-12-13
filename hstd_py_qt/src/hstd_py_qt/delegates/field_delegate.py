@@ -26,6 +26,10 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
         if origin is Annotated:
             annotation = get_args(annotation)[0]
 
+        elif annotation is dict or origin is dict:
+            annotation = dict
+            break
+
         elif origin in (UnionType, Union):
             arguments = get_args(annotation)
             members = [member for member in arguments if member is not type(None)]
@@ -33,6 +37,7 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
             if len(members) != 1 or len(arguments) != 2:
                 raise TypeError(
                     f"Cannot create a scalar editor for {annotation!r}; "
+                    f"origin was {origin!r}. "
                     "use a scalar type, an optional scalar, or a column override"
                 )
 
@@ -45,6 +50,7 @@ def resolve_field_type(annotation: object) -> tuple[type, bool]:
     if not isinstance(annotation, type):
         raise TypeError(
             f"Cannot create a scalar editor for {annotation!r}; "
+            f"Annotation is not a type: {type(annotation)} "
             "provide a concrete type or a column override"
         )
 

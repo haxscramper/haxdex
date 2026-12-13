@@ -937,7 +937,7 @@ def test_duckdb_complex_types_round_trip(
 
     try:
         current = provider.rows[0]
-        assert getattr(current, case.field_name) == original
+        assert current.model_dump(mode="python")[case.field_name] == original
 
         candidate = provider.schema.model_validate(
             {
@@ -952,7 +952,7 @@ def test_duckdb_complex_types_round_trip(
             path=(case.field_name,),
         )
 
-        assert getattr(refreshed, case.field_name) == expected
+        assert refreshed.model_dump(mode="python")[case.field_name] == expected
     finally:
         provider.close()
 
