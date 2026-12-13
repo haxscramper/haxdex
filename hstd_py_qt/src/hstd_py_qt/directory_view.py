@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import override
 
 from beartype import beartype
 from PyQt6.QtCore import (
@@ -113,6 +114,7 @@ def attr_label(index: QModelIndex) -> str:
 
 
 class BaseDirDelegate(TileDelegate):
+    @override
     def paint(self, painter, primary, area, attributes, state):
         pal = QApplication.palette()
         rect = QRect(QPoint(0, 0), area)
@@ -145,6 +147,7 @@ class BaseDirDelegate(TileDelegate):
         )
         painter.restore()
 
+    @override
     def getItemBoundingBoxes(self, primary, area, attributes):
         toggle = QRect(2, (area.height() - 16) // 2, 16, 16)
         primary_box = QRect(toggle.right() + 6, 0, area.width() // 2, area.height())
@@ -232,6 +235,7 @@ class MixedTreeTileView(QAbstractItemView):
         avail = max(avail, iw)
         return max(1, (avail + self.TILE_SPACING_X) // (iw + self.TILE_SPACING_X))
 
+    @override
     def setModel(self, model: QAbstractItemModel) -> None:
         super().setModel(model)
         model.rowsInserted.connect(self._on_structure_changed)
@@ -255,12 +259,14 @@ class MixedTreeTileView(QAbstractItemView):
         self._hovered = None
         self._on_structure_changed()
 
+    @override
     def setRootIndex(self, index: QModelIndex) -> None:
         self._root_index = index
         if index.isValid() and self.model() and self.model().canFetchMore(index):
             self.model().fetchMore(index)
         self._update_scrollbars()
 
+    @override
     def rootIndex(self) -> QModelIndex:
         return QModelIndex(self._root_index)
 
@@ -363,6 +369,7 @@ class MixedTreeTileView(QAbstractItemView):
         self.verticalScrollBar().setRange(0, max(0, self._content_height - page))
         self.viewport().update()
 
+    @override
     def paintEvent(self, event) -> None:
         if self.model() is None or self._dir_delegate is None:
             return
@@ -393,13 +400,16 @@ class MixedTreeTileView(QAbstractItemView):
             )
             painter.restore()
 
+    @override
     def scrollContentsBy(self, dx: int, dy: int) -> None:
         self.viewport().update()
 
+    @override
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._update_scrollbars()
 
+    @override
     def wheelEvent(self, event) -> None:
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if event.angleDelta().y() > 0:
@@ -411,6 +421,7 @@ class MixedTreeTileView(QAbstractItemView):
         else:
             super().wheelEvent(event)
 
+    @override
     def mousePressEvent(self, event) -> None:
         idx = self.indexAt(event.position().toPoint())
         if (
@@ -425,6 +436,7 @@ class MixedTreeTileView(QAbstractItemView):
             return
         super().mousePressEvent(event)
 
+    @override
     def mouseMoveEvent(self, event) -> None:
         idx = self.indexAt(event.position().toPoint())
         new = QPersistentModelIndex(idx) if idx.isValid() else None
@@ -433,6 +445,7 @@ class MixedTreeTileView(QAbstractItemView):
             self.viewport().update()
         super().mouseMoveEvent(event)
 
+    @override
     def leaveEvent(self, event) -> None:
         if self._hovered is not None:
             self._hovered = None
@@ -449,12 +462,14 @@ class MixedTreeTileView(QAbstractItemView):
                 return hit.rect
         return QRect()
 
+    @override
     def visualRect(self, index: QModelIndex) -> QRect:
         rect = self._content_rect(index)
         if rect.isNull():
             return QRect()
         return rect.translated(0, -self.verticalOffset())
 
+    @override
     def indexAt(self, point: QPoint) -> QModelIndex:
         self._ensure_layout()
         p = QPoint(point.x(), point.y() + self.verticalOffset())
@@ -466,6 +481,7 @@ class MixedTreeTileView(QAbstractItemView):
                 return hit.index
         return QModelIndex()
 
+    @override
     def scrollTo(self, index, hint=QAbstractItemView.ScrollHint.EnsureVisible):
         rect = self._content_rect(index)
         if rect.isNull():
@@ -477,12 +493,15 @@ class MixedTreeTileView(QAbstractItemView):
         elif rect.bottom() > sb.value() + vp_h:
             sb.setValue(rect.bottom() - vp_h)
 
+    @override
     def horizontalOffset(self) -> int:
         return self.horizontalScrollBar().value()
 
+    @override
     def verticalOffset(self) -> int:
         return self.verticalScrollBar().value()
 
+    @override
     def isIndexHidden(self, index: QModelIndex) -> bool:
         if not index.isValid():
             return False
@@ -493,6 +512,7 @@ class MixedTreeTileView(QAbstractItemView):
             p = p.parent()
         return False
 
+    @override
     def moveCursor(self, action, modifiers) -> QModelIndex:
         self._ensure_layout()
         if not self._order:
@@ -544,6 +564,7 @@ class MixedTreeTileView(QAbstractItemView):
                 best_score, best = score, hit.index
         return best
 
+    @override
     def setSelection(self, rect: QRect, command) -> None:
         self._ensure_layout()
         content = rect.translated(0, self.verticalOffset())
@@ -557,6 +578,7 @@ class MixedTreeTileView(QAbstractItemView):
                 selection.select(left, right)
         self.selectionModel().select(selection, command)
 
+    @override
     def visualRegionForSelection(self, selection: QItemSelection) -> QRegion:
         region = QRegion()
         for index in selection.indexes():

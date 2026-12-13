@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import override
+
 from beartype.typing import Dict, List, Optional, Tuple
 from PyQt6.QtCore import (
     QAbstractItemModel,
@@ -20,6 +22,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
         self.connections: List[Tuple[pyqtSignal, object]] = []
         self._reset_pending = False
 
+    @override
     def setSourceModel(self, model: Optional[QAbstractItemModel]) -> None:
         for signal, slot in self.connections:
             signal.disconnect(slot)
@@ -141,6 +144,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
 
         walk(QModelIndex())
 
+    @override
     def mapToSource(self, proxyIndex: QModelIndex) -> QModelIndex:
         if not proxyIndex.isValid():
             return QModelIndex()
@@ -148,6 +152,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
         source = self.sourceModel()
         return source.index(node.row(), proxyIndex.column(), node.parent())
 
+    @override
     def mapFromSource(self, sourceIndex: QModelIndex) -> QModelIndex:
         if not sourceIndex.isValid():
             return QModelIndex()
@@ -157,6 +162,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
             return QModelIndex()
         return self.createIndex(self.positions[key], sourceIndex.column())
 
+    @override
     def index(
         self,
         row: int,
@@ -171,20 +177,24 @@ class TreeToTableProxyModel(QAbstractProxyModel):
             return QModelIndex()
         return self.createIndex(row, column)
 
+    @override
     def parent(self, index: QModelIndex = QModelIndex()) -> QModelIndex:
         return QModelIndex()
 
+    @override
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         if parent.isValid():
             return 0
         return len(self.flat)
 
+    @override
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
         source = self.sourceModel()
         if source is None:
             return 0
         return source.columnCount(QModelIndex())
 
+    @override
     def data(
         self,
         proxyIndex: QModelIndex,
@@ -194,6 +204,7 @@ class TreeToTableProxyModel(QAbstractProxyModel):
             return None
         return self.sourceModel().data(self.mapToSource(proxyIndex), role)
 
+    @override
     def setData(
         self,
         proxyIndex: QModelIndex,
@@ -204,11 +215,13 @@ class TreeToTableProxyModel(QAbstractProxyModel):
             return False
         return self.sourceModel().setData(self.mapToSource(proxyIndex), value, role)
 
+    @override
     def flags(self, proxyIndex: QModelIndex) -> Qt.ItemFlag:
         if not proxyIndex.isValid():
             return Qt.ItemFlag.NoItemFlags
         return self.sourceModel().flags(self.mapToSource(proxyIndex))
 
+    @override
     def headerData(
         self,
         section: int,

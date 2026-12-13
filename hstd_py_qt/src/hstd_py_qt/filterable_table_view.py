@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import override
 
 from beartype import beartype
 from beartype.typing import Any
@@ -115,11 +116,13 @@ class FilterableTableView(QTableView):
     def configure_filters(self, columns: list[FilterColumnConfig]) -> None:
         self.filter_header.configure(columns)
 
+    @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.viewport() and event.type() == QEvent.Type.Resize:
             self.filter_header.update_positions()
         return super().eventFilter(watched, event)
 
+    @override
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
         self.filter_header.update_positions()

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import override
 
 from beartype import beartype
 from PyQt6.QtCore import (
@@ -34,6 +35,7 @@ class ImageLoader(QRunnable):
         self.size = QSize(size)
         self.signals = ImageLoaderSignals()
 
+    @override
     def run(self) -> None:
         reader = QImageReader(self.path)
         reader.setAutoTransform(True)
@@ -93,6 +95,7 @@ class ImageDelegate(QStyledItemDelegate):
         self.cache.pop(str(path), None)
         self.view.viewport().update()
 
+    @override
     def sizeHint(
         self,
         option: QStyleOptionViewItem,
@@ -104,6 +107,7 @@ class ImageDelegate(QStyledItemDelegate):
             self.size.height() + label_height + 8,
         )
 
+    @override
     def paint(
         self,
         painter: QPainter,

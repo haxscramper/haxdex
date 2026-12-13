@@ -1,4 +1,5 @@
 from math import ceil, floor
+from typing import override
 
 from beartype import beartype
 from beartype.typing import cast
@@ -9,6 +10,7 @@ from .field_delegate import FieldDelegate
 
 @beartype
 class IntegerDelegate(FieldDelegate):
+    @override
     def createControl(self, parent: QWidget) -> QWidget:
         control = QSpinBox(parent)
         minimum = -(2**31)
@@ -36,6 +38,7 @@ class IntegerDelegate(FieldDelegate):
         control.setRange(minimum, maximum)
         return control
 
+    @override
     def setControlValue(self, control: QWidget, value: object) -> None:
         spin_box = cast(QSpinBox, control)
         integer = cast(int, value)
@@ -49,5 +52,6 @@ class IntegerDelegate(FieldDelegate):
 
         spin_box.setValue(integer)
 
+    @override
     def controlValue(self, control: QWidget) -> object:
         return cast(QSpinBox, control).value()

@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from beartype.typing import Any, Callable, Sequence
 from PyQt6.QtCore import QModelIndex, QSortFilterProxyModel, Qt
@@ -80,6 +82,7 @@ class ColumnSortFilterProxyModel(QSortFilterProxyModel):
         self.filterRoles[column] = role
         self.invalidateFilter()
 
+    @override
     def sort(
         self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
     ) -> None:
@@ -108,6 +111,7 @@ class ColumnSortFilterProxyModel(QSortFilterProxyModel):
 
         super().sort(self.activeSortPriority[0], order)
 
+    @override
     def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
         model = self.sourceModel()
         if model is None:
@@ -136,6 +140,7 @@ class ColumnSortFilterProxyModel(QSortFilterProxyModel):
 
         return left.row() < right.row()
 
+    @override
     def filterAcceptsRow(self, sourceRow: int, sourceParent: QModelIndex) -> bool:
         model = self.sourceModel()
         if model is None:

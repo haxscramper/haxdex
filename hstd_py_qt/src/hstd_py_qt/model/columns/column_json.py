@@ -1,6 +1,6 @@
 import json
 from types import NoneType, UnionType
-from typing import Annotated
+from typing import Annotated, override
 
 from beartype import beartype
 from beartype.typing import Any, Union, get_args, get_origin
@@ -48,6 +48,7 @@ class _JsonDelegate(QStyledItemDelegate):
         super().__init__(parent)
         self._path = path
 
+    @override
     def createEditor(
         self,
         parent: QWidget,
@@ -59,6 +60,7 @@ class _JsonDelegate(QStyledItemDelegate):
         editor.setMinimumHeight(160)
         return editor
 
+    @override
     def setEditorData(
         self,
         editor: QWidget,
@@ -79,6 +81,7 @@ class _JsonDelegate(QStyledItemDelegate):
             )
         )
 
+    @override
     def setModelData(
         self,
         editor: QWidget,
@@ -109,6 +112,7 @@ class _JsonDelegate(QStyledItemDelegate):
 
         model.setData(index, value, Qt.ItemDataRole.EditRole)
 
+    @override
     def updateEditorGeometry(
         self,
         editor: QWidget,

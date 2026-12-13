@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from beartype.typing import cast
 from PyQt6.QtWidgets import QComboBox, QWidget
@@ -7,6 +9,7 @@ from .field_delegate import FieldDelegate
 
 @beartype
 class EnumDelegate(FieldDelegate):
+    @override
     def createControl(self, parent: QWidget) -> QWidget:
         control = QComboBox(parent)
 
@@ -16,6 +19,7 @@ class EnumDelegate(FieldDelegate):
         control.activated.connect(lambda position: self.commitControl(control))
         return control
 
+    @override
     def setControlValue(self, control: QWidget, value: object) -> None:
         combo = cast(QComboBox, control)
         position = combo.findData(value)
@@ -29,5 +33,6 @@ class EnumDelegate(FieldDelegate):
 
         combo.setCurrentIndex(position)
 
+    @override
     def controlValue(self, control: QWidget) -> object:
         return cast(QComboBox, control).currentData()

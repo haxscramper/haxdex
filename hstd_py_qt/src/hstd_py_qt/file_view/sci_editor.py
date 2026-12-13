@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from PyQt6.Qsci import QsciLexer, QsciScintilla
 from PyQt6.QtCore import Qt
@@ -181,6 +183,7 @@ class SciEditor(QsciScintilla):
                 search_flags,
             )
 
+    @override
     def keyPressEvent(self, event: QKeyEvent) -> None:
         modifiers = event.modifiers()
         key = event.key()

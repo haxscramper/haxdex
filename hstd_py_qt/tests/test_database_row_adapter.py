@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
+from typing import override
 
 import duckdb
 import pytest
@@ -80,6 +81,7 @@ class _DuckType(UserDefinedType[Any]):
     def __init__(self, declaration: str) -> None:
         self.declaration = declaration
 
+    @override
     def get_col_spec(self, **kwargs: Any) -> str:
         """Return the fixed type declaration supplied by the test."""
 

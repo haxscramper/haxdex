@@ -1,3 +1,5 @@
+from typing import override
+
 import pytest
 from hstd_py_qt.directory_view import (
     BaseDirDelegate,
@@ -45,6 +47,7 @@ class SynModel(QAbstractItemModel):
         super().__init__()
         self._root = root
 
+    @override
     def index(self, row, column, parent=QModelIndex()):
         if not self.hasIndex(row, column, parent):
             return QModelIndex()
@@ -53,6 +56,7 @@ class SynModel(QAbstractItemModel):
             return self.createIndex(row, column, pnode.children[row])
         return QModelIndex()
 
+    @override
     def parent(self, index):
         if not index.isValid():
             return QModelIndex()
@@ -63,19 +67,23 @@ class SynModel(QAbstractItemModel):
         gp = p.parent
         return self.createIndex(gp.children.index(p), 0, p)
 
+    @override
     def rowCount(self, parent=QModelIndex()):
         if parent.isValid() and parent.column() > 0:
             return 0
         node = parent.internalPointer() if parent.isValid() else self._root
         return len(node.children)
 
+    @override
     def columnCount(self, parent=QModelIndex()):
         return 4
 
+    @override
     def hasChildren(self, parent=QModelIndex()):
         node = parent.internalPointer() if parent.isValid() else self._root
         return len(node.children) > 0
 
+    @override
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
             return None
@@ -84,6 +92,7 @@ class SynModel(QAbstractItemModel):
             return node.name
         return node.props[index.column() - 1]
 
+    @override
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if (
             orientation == Qt.Orientation.Horizontal

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, override
 
 from beartype import beartype
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -87,6 +87,7 @@ class TagsDelegate(QStyledItemDelegate):
             height,
         )
 
+    @override
     def sizeHint(
         self,
         option: QStyleOptionViewItem,
@@ -95,6 +96,7 @@ class TagsDelegate(QStyledItemDelegate):
         content = index.data(Qt.ItemDataRole.EditRole)
         return QSize(260, 6 + self.bandHeight(option) * len(content.tags))
 
+    @override
     def createEditor(
         self,
         parent: QWidget,
@@ -103,6 +105,7 @@ class TagsDelegate(QStyledItemDelegate):
     ) -> QWidget | None:
         return None
 
+    @override
     def paint(
         self,
         painter: QPainter,
@@ -183,6 +186,7 @@ class TagsDelegate(QStyledItemDelegate):
 
         painter.restore()
 
+    @override
     def editorEvent(
         self,
         event: QEvent,

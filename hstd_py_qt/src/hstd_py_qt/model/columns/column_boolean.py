@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from beartype.typing import Any
 from hstd_py_qt.delegates.boolean_delegate import BooleanDelegate
@@ -12,6 +14,7 @@ class BooleanColumn(ScalarColumn):
     scalar_type = bool
     delegate_type = BooleanDelegate
 
+    @override
     def data(
         self,
         index: QModelIndex,
@@ -32,6 +35,7 @@ class BooleanColumn(ScalarColumn):
             case _:
                 return super().data(index, role)
 
+    @override
     def setData(
         self,
         index: QModelIndex,
@@ -58,6 +62,7 @@ class BooleanColumn(ScalarColumn):
         else:
             return super().setData(index, value, role)
 
+    @override
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         handle: RowHandle = index.internalPointer()
         result = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable

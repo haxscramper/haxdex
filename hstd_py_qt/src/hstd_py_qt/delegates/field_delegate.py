@@ -1,5 +1,5 @@
 from types import UnionType
-from typing import Annotated
+from typing import Annotated, override
 
 from beartype import beartype
 from beartype.typing import Union, get_args, get_origin
@@ -120,6 +120,7 @@ class FieldDelegate(QStyledItemDelegate):
             f"for field '{self.label}'"
         )
 
+    @override
     def createEditor(
         self,
         parent: QWidget,
@@ -163,6 +164,7 @@ class FieldDelegate(QStyledItemDelegate):
             QAbstractItemDelegate.EndEditHint.NoHint,
         )
 
+    @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Commit on Enter and discard the pending edit on Escape."""
         editor = watched.property("field_editor")
@@ -190,6 +192,7 @@ class FieldDelegate(QStyledItemDelegate):
         else:
             return super().eventFilter(watched, event)
 
+    @override
     def setEditorData(self, editor: QWidget, index: QModelIndex) -> None:
         """Load EditRole data without converting None into a scalar default."""
         if not isinstance(editor, _FieldEditor):
@@ -207,6 +210,7 @@ class FieldDelegate(QStyledItemDelegate):
         if value is not None:
             self.setControlValue(editor.control, value)
 
+    @override
     def setModelData(
         self,
         editor: QWidget,
@@ -227,6 +231,7 @@ class FieldDelegate(QStyledItemDelegate):
 
         model.setData(index, value, Qt.ItemDataRole.EditRole)
 
+    @override
     def updateEditorGeometry(
         self,
         editor: QWidget,

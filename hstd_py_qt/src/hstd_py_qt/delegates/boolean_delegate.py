@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from pydantic.fields import FieldInfo
 from PyQt6.QtCore import QModelIndex, QObject
@@ -22,6 +24,7 @@ class BooleanDelegate(QStyledItemDelegate):
         self.field = field
         self.label = label
 
+    @override
     def createEditor(
         self,
         parent: QWidget,

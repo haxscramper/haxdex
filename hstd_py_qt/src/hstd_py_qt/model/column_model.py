@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import override
 
 from beartype import beartype
 from beartype.typing import Any, Sequence
@@ -83,9 +84,11 @@ class AbstractColumnItemModel(QAbstractItemModel):
         if view is not None:
             self.configureView(view)
 
+    @override
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return len(self.columns)
 
+    @override
     def data(
         self,
         index: QModelIndex,
@@ -105,6 +108,7 @@ class AbstractColumnItemModel(QAbstractItemModel):
                 else:
                     return self.columns[index.column()].data(index, role)
 
+    @override
     def setData(
         self,
         index: QModelIndex,
@@ -122,6 +126,7 @@ class AbstractColumnItemModel(QAbstractItemModel):
 
                 return changed
 
+    @override
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         match index.isValid():
             case False:
@@ -129,6 +134,7 @@ class AbstractColumnItemModel(QAbstractItemModel):
             case True:
                 return self.columns[index.column()].flags(index)
 
+    @override
     def headerData(
         self,
         section: int,

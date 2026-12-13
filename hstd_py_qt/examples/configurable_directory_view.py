@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, IntEnum
 from pathlib import Path
+from typing import override
 
 from beartype import beartype
 from hstd_py_qt.file_view.configurable_widget import Configurable
@@ -76,16 +77,19 @@ class DirectoryModel(QAbstractTableModel):
         self.entries = entries
         self.endResetModel()
 
+    @override
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         if parent.isValid():
             return 0
         return len(self.entries)
 
+    @override
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
         if parent.isValid():
             return 0
         return len(FileColumn)
 
+    @override
     def data(
         self,
         index: QModelIndex,
@@ -121,6 +125,7 @@ class DirectoryModel(QAbstractTableModel):
 
         return None
 
+    @override
     def headerData(
         self,
         section: int,

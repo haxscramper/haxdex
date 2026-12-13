@@ -1,6 +1,7 @@
 from abc import abstractmethod
 from dataclasses import dataclass
 from enum import Enum
+from typing import override
 
 from beartype import beartype
 from beartype.typing import Any, ClassVar
@@ -164,6 +165,7 @@ class ScalarColumn(FieldColumn):
     delegate_type: ClassVar[type[QAbstractItemDelegate]]
     """Delegate constructed with field metadata, its attribute-path label, and the view."""
 
+    @override
     def validate(self) -> None:
         """Require the declared scalar type, allowing an optional wrapper."""
         try:
@@ -187,6 +189,7 @@ class ScalarColumn(FieldColumn):
                 "choose a matching column or provide a column override"
             )
 
+    @override
     def createDelegate(
         self,
         view: QAbstractItemView,

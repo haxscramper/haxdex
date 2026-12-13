@@ -1,5 +1,6 @@
 from contextlib import ContextDecorator
 from functools import wraps
+from typing import override
 
 from hstd_py_lib.indent_logging import IndentedConfigInit, IndentLogger
 from PyQt6.QtCore import (
@@ -194,6 +195,7 @@ class _EventSpy(QObject):
 
         return f"{event.type().name}({' '.join(details)})"
 
+    @override
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         self.logger.debug(
             f"EVENT {self._describe_receiver(obj)} {self._describe_event(obj, event)}"

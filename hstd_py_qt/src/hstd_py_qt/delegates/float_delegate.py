@@ -1,3 +1,5 @@
+from typing import override
+
 from beartype import beartype
 from beartype.typing import cast
 from PyQt6.QtWidgets import QDoubleSpinBox, QWidget
@@ -7,6 +9,7 @@ from .field_delegate import FieldDelegate
 
 @beartype
 class FloatDelegate(FieldDelegate):
+    @override
     def createControl(self, parent: QWidget) -> QWidget:
         control = QDoubleSpinBox(parent)
         control.setDecimals(12)
@@ -29,6 +32,7 @@ class FloatDelegate(FieldDelegate):
         control.setRange(minimum, maximum)
         return control
 
+    @override
     def setControlValue(self, control: QWidget, value: object) -> None:
         spin_box = cast(QDoubleSpinBox, control)
         number = cast(float, value)
@@ -42,5 +46,6 @@ class FloatDelegate(FieldDelegate):
 
         spin_box.setValue(number)
 
+    @override
     def controlValue(self, control: QWidget) -> object:
         return cast(QDoubleSpinBox, control).value()
