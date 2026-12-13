@@ -50,6 +50,9 @@ profile_file_tree:
 visual_trash: schema
     uv run src/haxdex/cli/cli.py visual "{{ CONFIG_FILE }}"
 
+docs: 
+    uv run --group docs --all-packages sphinx-build -M html docs docs/_build
+
 do_act: schema
     uv run src/haxdex/cli/cli.py do_act "{{ CONFIG_FILE }}"
 

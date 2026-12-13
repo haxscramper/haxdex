@@ -1,8 +1,10 @@
 import sys
 from pathlib import Path
+from typing import Optional
 
 import duckdb
 from beartype import beartype
+from hstd_py_lib.script_logging import get_custom_traceback_handler
 from hstd_py_qt.model.row_adapter_sql import DuckDbRowProvider
 from hstd_py_qt.model.row_provider_model import ProviderTableModel
 from pydantic import BaseModel
@@ -32,6 +34,7 @@ def show_provider(model: ProviderTableModel):
 class _ShowDuckDbTable(BaseModel):
     path: CliPositionalArg[Path]
     table: CliPositionalArg[str | None] = None
+    query: Optional[str] = None
 
     @beartype
     def cli_cmd(self) -> None:
@@ -50,7 +53,7 @@ class _ShowDuckDbTable(BaseModel):
             ProviderTableModel(
                 DuckDbRowProvider(
                     database=self.path,
-                    query=f"select * from {self.table}",
+                    query=self.query if self.query else f"select * from {self.table}",
                 )
             )
         )
@@ -72,4 +75,5 @@ def cli() -> None:
 
 
 if __name__ == "__main__":
+    sys.excepthook = get_custom_traceback_handler()
     cli()

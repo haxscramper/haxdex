@@ -143,6 +143,8 @@ class _SqlRowProvider(RowProvider):
                             annotation = float
                         case "VARCHAR":
                             annotation = str
+                        case _ if database_type.startswith("MAP("):
+                            annotation = dict
                         case _:
                             raise TypeError(
                                 f"Query column '{name}' has DuckDB type "

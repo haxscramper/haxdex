@@ -10,6 +10,7 @@ from .columns.column_boolean import BooleanColumn
 from .columns.column_enum import EnumColumn
 from .columns.column_float import FloatColumn
 from .columns.column_integer import IntegerColumn
+from .columns.column_json import JsonColumn
 from .columns.column_scalar import FieldColumn, ScalarColumn
 from .columns.column_text import TextColumn
 
@@ -95,6 +96,11 @@ def columns_from_schema(
                     path,
                     (*ancestors, nested_schema),
                 )
+
+            elif resolve_field_type(field.annotation)[0] is dict:
+                column = JsonColumn(path, field)
+                column.validate()
+                result.append(column)
 
             else:
                 column_type = scalar_column_type(field.annotation, path)
